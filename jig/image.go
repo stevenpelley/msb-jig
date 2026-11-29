@@ -290,7 +290,12 @@ func buildBase(engine string) string {
 // can't see it on the docker-container driver, which reads only registries.
 func buildVerb(engine string) []string {
 	if engine == "docker" {
-		return []string{"build", "--load"}
+		// No attestations: Docker Desktop's provenance records build times,
+		// so the image's manifest digest changed on every build even when
+		// every layer was cached, and a Dockerfile FROM it (-f) missed the
+		// cache from its first layer on (2026-11-29: apt rebuilt in 298s,
+		// the image loaded into microsandbox again). Podman adds none.
+		return []string{"build", "--load", "--provenance=false", "--sbom=false"}
 	}
 	return []string{"build"}
 }
