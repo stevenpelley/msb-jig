@@ -4,12 +4,15 @@ import (
 	"bufio"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,6 +28,37 @@ type proxyEnv struct {
 	dials  atomic.Int32
 	seen   chan *http.Request // what the brokered provider got
 	splice net.Listener       // where spliced connections go
+	log    lockedBuffer       // the proxy's log, JSON lines
+}
+
+// lockedBuffer is an io.Writer the test reads while the proxy writes.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// entry waits up to 2 s for the log line whose action is action.
+func (l *lockedBuffer) entry(t *testing.T, action string) map[string]any {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		l.mu.Lock()
+		lines := strings.Split(l.b.String(), "\n")
+		l.mu.Unlock()
+		for _, line := range lines {
+			var m map[string]any
+			if json.Unmarshal([]byte(line), &m) == nil && m["action"] == action {
+				return m
+			}
+		}
+	}
+	t.Fatalf("no %q line in the log", action)
+	return nil
 }
 
 func newProxyEnv(t *testing.T, upstream net.Listener) *proxyEnv {
@@ -38,7 +72,7 @@ func newProxyEnv(t *testing.T, upstream net.Listener) *proxyEnv {
 		e.seen <- r
 		_, _ = io.WriteString(w, "brokered "+r.Proto)
 	})
-	p := NewProxy(&Server{Providers: map[string]http.Handler{"github.com": provider}}, ca, []string{"github.com"}, testPassword, nil)
+	p := NewProxy(&Server{Providers: map[string]http.Handler{"github.com": provider}}, ca, []string{"github.com"}, testPassword, slog.New(slog.NewJSONHandler(&e.log, nil)))
 	p.FirstWait = 200 * time.Millisecond
 	p.Dial = func(network, _ string) (net.Conn, error) {
 		e.dials.Add(1)
@@ -272,5 +306,38 @@ func TestCAWithRealNames(t *testing.T) {
 	}
 	if _, err := LoadOrCreateCA(dir, "s", "gitlab.com"); err == nil {
 		t.Error("a kept CA that can't sign gitlab.com was accepted")
+	}
+}
+
+func TestProxyLogsSpliceEnd(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		c, err := l.Accept()
+		if err == nil {
+			_, _ = io.ReadFull(c, make([]byte, 4))
+			_, _ = io.WriteString(c, "xy")
+			c.Close()
+		}
+	}()
+	e := newProxyEnv(t, l)
+	c, br := e.connect(t, "203.0.113.1:9")
+	_, _ = c.Write([]byte("\x00abc")) // neither TLS nor HTTP
+	if b, err := io.ReadAll(br); err != nil || string(b) != "xy" {
+		t.Fatalf("spliced: %q %v", b, err)
+	}
+	c.Close()
+	m := e.log.entry(t, "splice done")
+	if m["sent"] != 4.0 || m["received"] != 2.0 || m["kind"] != "other" || m["target"] != "203.0.113.1:9" {
+		t.Errorf("splice done: %v", m)
+	}
+	if _, ok := m["dial_s"].(float64); !ok {
+		t.Errorf("no dial_s: %v", m)
+	}
+	if _, ok := m["open_s"].(float64); !ok {
+		t.Errorf("no open_s: %v", m)
 	}
 }
