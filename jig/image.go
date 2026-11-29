@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stevenpelley/msb-jig/guest"
 )
@@ -158,20 +159,28 @@ func imageEngine(named string) string {
 // loads the result into microsandbox unless it's there, and records it.
 func buildImage(engine, file, ctxDir string) string {
 	setRuntimePaths()
+	t := time.Now()
 	tag := buildBase(engine)
+	fmt.Printf("[image] base image took %.1fs\n", time.Since(t).Seconds())
 	keep := []string{tag}
 	if file != "" {
+		t = time.Now()
 		tag = buildUser(engine, file, ctxDir)
+		fmt.Printf("[image] %s took %.1fs\n", file, time.Since(t).Seconds())
 		keep = append(keep, tag)
 	}
+	t = time.Now()
 	if exec.Command("msb", "image", "inspect", tag).Run() == nil {
-		fmt.Println(tag, "is already in microsandbox's cache")
+		fmt.Printf("[image] %s is already in microsandbox's cache (checked in %.1fs)\n", tag, time.Since(t).Seconds())
 	} else {
 		fmt.Printf("%s save %s | msb load -t %s\n", engine, tag, tag)
 		if err := pipe(exec.Command(engine, "save", tag), exec.Command("msb", "load", "-t", tag)); err != nil {
 			fail("loading the image into microsandbox: %v", err)
 		}
+		fmt.Printf("[image] loading into microsandbox took %.1fs\n", time.Since(t).Seconds())
 	}
+	t = time.Now()
+	defer func() { fmt.Printf("[image] removing unused images took %.1fs\n", time.Since(t).Seconds()) }()
 	s := LoadSettings()
 	s.Image = tag
 	SaveSettings(s)

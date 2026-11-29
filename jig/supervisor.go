@@ -196,7 +196,7 @@ func run(name, state string) {
 		logStart = fi.Size()
 	}
 	t0 := time.Now()
-	sb, created, err := openSandbox(ctx, track.Backend, c)
+	sb, created, err := openSandbox(ctx, track.Backend, c, log)
 	if err != nil {
 		fail("sandbox: %v", err)
 	}
