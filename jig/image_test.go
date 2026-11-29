@@ -82,3 +82,17 @@ func TestBuildVerb(t *testing.T) {
 		t.Errorf("podman: %v", got)
 	}
 }
+
+func TestHasSyntaxDirective(t *testing.T) {
+	for in, want := range map[string]bool{
+		"# syntax=docker/dockerfile:1.7\nFROM x\n":          true,
+		"#escape=`\n# Syntax = docker/dockerfile:1\nFROM x": true,
+		"# a comment\n# syntax=docker/dockerfile:1.7\n":     false,
+		"FROM x\n# syntax=docker/dockerfile:1.7\n":          false,
+		"ARG JIG_BASE\nFROM ${JIG_BASE}\n":                  false,
+	} {
+		if got := hasSyntaxDirective(in); got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+}

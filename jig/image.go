@@ -193,6 +193,9 @@ func buildImage(engine, file, ctxDir string) string {
 // into microsandbox again, and a changed one gets a new tag (sandboxes made
 // from the old one keep it).
 func buildUser(engine, file, ctxDir string) string {
+	if b, err := os.ReadFile(file); err == nil && hasSyntaxDirective(string(b)) {
+		fmt.Fprintf(os.Stderr, "warning: %s has a # syntax= line: with Docker Desktop an external frontend spent 90s resolving the base image (localhost/...) on every build; the built-in one is enough unless you need its newer features\n", file)
+	}
 	idf, err := os.CreateTemp("", "mono-jig-iid-")
 	if err != nil {
 		fail("%v", err)
@@ -298,6 +301,29 @@ func buildVerb(engine string) []string {
 		return []string{"build", "--load", "--provenance=false", "--sbom=false"}
 	}
 	return []string{"build"}
+}
+
+// hasSyntaxDirective reports whether a Dockerfile names its frontend
+// (# syntax=...). Parser directives come first, before any other line.
+func hasSyntaxDirective(dockerfile string) bool {
+	for _, l := range strings.Split(dockerfile, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		d, ok := strings.CutPrefix(l, "#")
+		if !ok {
+			return false
+		}
+		k, _, ok := strings.Cut(d, "=")
+		if !ok {
+			return false // a comment ends the directives
+		}
+		if strings.EqualFold(strings.TrimSpace(k), "syntax") {
+			return true
+		}
+	}
+	return false
 }
 
 // runCmd runs a command with our output, and fails if it does.
