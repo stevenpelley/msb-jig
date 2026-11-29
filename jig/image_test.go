@@ -72,9 +72,10 @@ func TestBaseDockerfileLayers(t *testing.T) {
 
 // Docker's builds load the result into its image store (a buildx
 // docker-container builder otherwise keeps it only in the build cache);
-// Podman's don't take the flag.
+// Podman's don't take the flag. Docker's add no attestations, which
+// would change the image's digest on every build.
 func TestBuildVerb(t *testing.T) {
-	if got := buildVerb("docker"); len(got) != 2 || got[1] != "--load" {
+	if got := strings.Join(buildVerb("docker"), " "); got != "build --load --provenance=false --sbom=false" {
 		t.Errorf("docker: %v", got)
 	}
 	if got := buildVerb("podman"); len(got) != 1 {
