@@ -346,6 +346,8 @@ block. Checked both ways on
   `msb modify` can't change them (0.7.16), so a new host means `rm` and
   `up`, which loses the guest's files. #1538 ("Allow modifying network
   rules of a running sandbox") is open; we wait for it (user, 2026-11-22).
+  smolvm changes its allowlist on a running machine
+  ([smolvm-gondolin.md](smolvm-gondolin.md), 2026-11-29).
 - **SDK runtime discovery.** The Go SDK looks for `~/.microsandbox/bin/msb`.
   With Homebrew's install it needs `MSB_PATH` and `MSB_LIBKRUNFW_PATH`, or
   `msb`'s own installer. It adds a 33 MB binary, through cgo (verify).
