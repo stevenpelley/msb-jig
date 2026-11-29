@@ -6,6 +6,7 @@ package sandbox
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/stevenpelley/msb-jig/allowlist"
@@ -52,6 +53,9 @@ type Spec struct {
 	// CONNECT proxy with Basic auth, its password read from this process's
 	// environment variable PasswordEnv at every start.
 	Proxy *Proxy
+	// Log, if set, gets creation's stages with their durations (image
+	// preparation, VM startup); it isn't kept with the sandbox.
+	Log *slog.Logger
 }
 
 // Mount is a folder on the Mac in the guest, owned there by UID.

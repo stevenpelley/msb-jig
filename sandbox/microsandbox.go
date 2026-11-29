@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"path"
 	"strconv"
@@ -76,7 +77,7 @@ func (Microsandbox) Open(ctx context.Context, s Spec) (Guest, bool, error) {
 	for p, body := range s.Files {
 		opts = append(opts, m.WithPatches(m.Patch.Text(p, body, m.PatchOptions{Mode: &mode, Replace: true})))
 	}
-	sb, err := m.CreateSandbox(ctx, s.Name, append(opts,
+	events, results := m.CreateSandboxWithProgress(ctx, s.Name, append(opts,
 		m.WithImage(s.Image),
 		m.WithMemory(s.MemoryMiB),
 		m.WithCPUs(s.CPUs),
@@ -95,10 +96,70 @@ func (Microsandbox) Open(ctx context.Context, s Spec) (Guest, bool, error) {
 		m.WithLogLevel(m.LogLevelDebug),
 		m.WithMounts(msbMounts(s)),
 	)...)
-	if err != nil {
-		return nil, false, err
+	logStages(s.Log, events)
+	r := <-results
+	if r.Err != nil {
+		return nil, false, r.Err
 	}
-	return msbGuest{sb}, true, nil
+	return msbGuest{r.Sandbox}, true, nil
+}
+
+// logStages logs each stage of a creation as it ends, with how long it
+// took: a stage is a pull event kind (resolving, a layer's download or
+// materialize, stitch_merging_trees, stitch_writing_fsmeta, ...) or a
+// startup phase. Without a logger it only drains the events.
+func logStages(log *slog.Logger, events <-chan m.CreationProgress) {
+	logStagesAt(log, events, time.Now)
+}
+
+func logStagesAt(log *slog.Logger, events <-chan m.CreationProgress, clock func() time.Time) {
+	start := clock()
+	var stage string
+	var attrs []any
+	t := start
+	end := func(now time.Time) {
+		if stage != "" && log != nil {
+			log.Info("[create] "+stage, append(attrs, "seconds", seconds(now.Sub(t)))...)
+		}
+	}
+	for e := range events {
+		p := e.Progress
+		name := string(e.Kind) + " " + string(p.Kind) + string(p.Phase)
+		// Progress events of one stage repeat; a stage ends when another
+		// begins. Layer stages are per layer.
+		name = strings.TrimSuffix(strings.TrimSuffix(name, "_progress"), "_started")
+		var a []any
+		if p.LayerIndex != nil {
+			name += fmt.Sprintf(" layer %d", *p.LayerIndex)
+			if p.LayerCount != nil {
+				name += fmt.Sprintf("/%d", *p.LayerCount)
+			}
+		}
+		if p.TotalBytes != nil {
+			a = append(a, "bytes", *p.TotalBytes)
+		}
+		if name == stage {
+			if a != nil {
+				attrs = a
+			}
+			continue
+		}
+		now := clock()
+		end(now)
+		stage, attrs, t = name, a, now
+		// A complete event ends its stage; it isn't one of its own.
+		if strings.HasSuffix(string(p.Kind), "complete") {
+			stage = ""
+		}
+	}
+	end(clock())
+	if log != nil {
+		log.Info("[create] done", "seconds", seconds(clock().Sub(start)))
+	}
+}
+
+func seconds(d time.Duration) float64 {
+	return float64(d.Round(100*time.Millisecond)) / float64(time.Second)
 }
 
 // EgressRules turns the allowlist into microsandbox rules. A "*.suffix"

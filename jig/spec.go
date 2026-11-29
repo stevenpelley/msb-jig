@@ -2,6 +2,7 @@ package jig
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -14,11 +15,12 @@ import (
 // applies to an existing sandbox too, so a sandbox from an older
 // supervisor, or whose providers changed, follows; the names no longer
 // set are removed (staleEnv).
-func openSandbox(ctx context.Context, b sandbox.Backend, c config) (sandbox.Guest, bool, error) {
+func openSandbox(ctx context.Context, b sandbox.Backend, c config, log *slog.Logger) (sandbox.Guest, bool, error) {
 	spec, err := sandboxSpec(c)
 	if err != nil {
 		return nil, false, err
 	}
+	spec.Log = log
 	g, created, err := b.Open(ctx, spec)
 	if err != nil {
 		return nil, false, err
