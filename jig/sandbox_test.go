@@ -53,7 +53,7 @@ func TestDrainDenialsTruncates(t *testing.T) {
 
 func TestGuestDir(t *testing.T) {
 	for in, want := range map[string]string{
-		"": "/home/agent", "repos/test": "/home/agent/repos/test",
+		"": "/home/agent/workspace", "repos/test": "/home/agent/repos/test",
 		"/tmp/x/": "/tmp/x", "../etc": "/home/etc",
 	} {
 		var args []string
