@@ -51,7 +51,7 @@ same, and also runs the sandbox's broker:
                           (log: ~/.`+c+`/<name>/run.log)
   `+pad(ag+" <name> [arg...]", 24)+`run `+ag+` in the sandbox, from ~/workspace
   `+pad(ed+" <name> [dir]", 24)+`open `+ed+` on the sandbox, on dir (relative to the agent
-                          user's home; default the home)
+                          user's home; default ~/workspace)
   ssh <name> [cmd...]     a login shell as the agent user, or cmd from its home
   stop <name>             stop the sandbox and its broker
   rm [-f] <name>          remove the sandbox and its disks; -f stops it first

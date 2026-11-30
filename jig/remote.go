@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 
+	"github.com/stevenpelley/msb-jig/agent"
 	"github.com/stevenpelley/msb-jig/editor"
 )
 
@@ -144,7 +145,7 @@ func sshHosts(root string) []string {
 // code opens the harness's own editor instance (its own settings and
 // extensions, under <root>; for VS Code, the settings that close the
 // credential bridges, editor.VSCodeSettings) on the sandbox, on dir
-// (relative to the guest user's home) or the home itself, starting the
+// (relative to the guest user's home) or agent.Workspace, starting the
 // sandbox first if it's stopped.
 func code(name, state string, args []string) {
 	ensureStarted(name, state)
@@ -154,11 +155,13 @@ func code(name, state string, args []string) {
 }
 
 // guestDir is the folder <cli> <editor> opens: an absolute guest path
-// as given, anything else under the guest user's home.
+// as given, anything else under the guest user's home, by default
+// agent.Workspace (the folder the agent's settings trust; Kiro IDE's
+// agent runs in the guest, 2026-11-30).
 func guestDir(args []string) string {
 	home := "/home/" + guestUser
 	if len(args) == 0 || args[0] == "" {
-		return home
+		return agent.Workspace
 	}
 	if path.IsAbs(args[0]) {
 		return path.Clean(args[0])
