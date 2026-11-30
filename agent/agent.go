@@ -15,9 +15,9 @@ import (
 // Agent is a coding agent.
 type Agent interface {
 	Name() string
-	// Command is its CLI, on the guest user's login PATH: mono-jig
+	// Command is its CLI, on the guest user's login PATH: <cli>
 	// <Command> <name> runs it in the sandbox from the user's home. It
-	// must not be a mono-jig command or the editor's name.
+	// must not be one of the CLI's own commands or the editor's name.
 	Command() string
 	// Components are the provision files it adds, by path
 	// (components/NN-<name>.sh, as guest.Provision): run at the image
@@ -51,11 +51,11 @@ func (ClaudeCode) EditorExtensions() []string { return []string{"anthropic.claud
 
 // ClaudeMarker is the first line of the agent's instructions, as
 // provision.sh wrote it before guest.Config.
-const ClaudeMarker = "<!-- Written by mono-jig provision.sh; edits are lost on reprovisioning. -->"
+const ClaudeMarker = "<!-- Written by msb-jig provision.sh; edits are lost on reprovisioning. -->"
 
 func (ClaudeCode) Guest(b providers.Config, instructions []string) guest.Config {
 	// No telemetry, error reports or auto-updates: the sandbox allows none
-	// of their hosts (Datadog showed in mono-jig denied, 2026-11-27), and
+	// of their hosts (Datadog showed in denied, 2026-11-27), and
 	// Claude Code's version is the image's, until the image is rebuilt.
 	//
 	// And the full-screen renderer, which on the Mac comes from feature

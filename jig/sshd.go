@@ -18,11 +18,11 @@ import (
 // key on the Mac; the supervisor's sshd job runs it.
 
 // sshdConf is the microsandbox sandbox's drop-in, read before the sshd
-// component's 10-mono-jig.conf (the first value sshd reads wins): only
+// component's 10-msb-jig.conf (the first value sshd reads wins): only
 // loopback (the editor reaches it by ssh -W through msb's SSH), and
 // Unix-socket forwards toward the guest, which Kiro needs. Remote ones
 // stay off: AllowStreamLocalForwarding local, like AllowTcpForwarding.
-const sshdConf = `# Written by mono-jig's supervisor (jig/sshd.go).
+const sshdConf = `# Written by msb-jig's supervisor (jig/sshd.go).
 ListenAddress 127.0.0.1
 AllowStreamLocalForwarding local
 `
@@ -58,7 +58,7 @@ func sshdScript(authorized string) string {
 command -v sshd >/dev/null || exit 3
 [ -s /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N '' -C '' -f /etc/ssh/ssh_host_ed25519_key
 install -d -m 0755 /etc/ssh/sshd_config.d /run/sshd
-cat >/etc/ssh/sshd_config.d/05-mono-jig-microsandbox.conf <<'EOF'
+cat >/etc/ssh/sshd_config.d/05-msb-jig-microsandbox.conf <<'EOF'
 %sEOF
 home=$(getent passwd %[2]s | cut -d: -f6)
 install -d -m 0700 -o %[2]s -g %[2]s "$home/.ssh"

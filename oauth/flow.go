@@ -151,7 +151,7 @@ func Authorize(ctx context.Context, c *http.Client, md Metadata, cl Client, scop
 		if res.err != nil {
 			msg = "Sign-in failed: " + res.err.Error()
 		}
-		fmt.Fprintf(w, "<!doctype html><title>mono-jig</title><p>%s</p>", html.EscapeString(msg))
+		fmt.Fprintf(w, "<!doctype html><title>msb-jig</title><p>%s</p>", html.EscapeString(msg))
 		select {
 		case done <- res:
 		default:

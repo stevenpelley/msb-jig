@@ -11,11 +11,11 @@ import (
 
 // Extra CA certificates: roots the guest must trust besides the public
 // ones and the broker's, such as a TLS-inspecting proxy's (Zscaler and
-// the like) on a corporate network. mono-jig ca records the PEM files
+// the like) on a corporate network. <cli> ca records the PEM files
 // (their paths, so a rotated file is read again); JIG_EXTRA_CAS
 // overrides them (space-separated paths; empty: none).
 //
-// They go in the base image (mono-jig build: the build's own
+// They go in the base image (<cli> build: the build's own
 // downloads need them) and in every sandbox at every start (provision.sh's
 // ca component), before anything else is installed. The broker on the Mac
 // verifies with the Mac's own trust settings, so the proxy's root belongs
@@ -73,19 +73,19 @@ func loadCAs(files []string) ([]string, error) {
 func extraCAs() []string {
 	cas, err := loadCAs(extraCAFiles())
 	if err != nil {
-		fail("extra CAs (mono-jig ca): %v", err)
+		fail("extra CAs (%s ca): %v", cli(), err)
 	}
 	return cas
 }
 
-// caCmd: mono-jig ca shows the extra CAs; ca <file>... records them;
+// caCmd: <cli> ca shows the extra CAs; ca <file>... records them;
 // ca --clear forgets them.
 func caCmd(args []string) {
 	s := LoadSettings()
 	switch {
 	case len(args) == 0:
 		if len(s.CAs) == 0 {
-			fmt.Println("no extra CAs (mono-jig ca <pem-file>...)")
+			fmt.Println("no extra CAs (" + cli() + " ca <pem-file>...)")
 			return
 		}
 		cas, err := loadCAs(s.CAs)
@@ -123,5 +123,5 @@ func caCmd(args []string) {
 		fmt.Printf("%d CA certificates from %s\n", len(cas), strings.Join(files, " "))
 	}
 	SaveSettings(s)
-	fmt.Println("sandboxes pick this up when they next start; rebuild the base image too (mono-jig build)")
+	fmt.Println("sandboxes pick this up when they next start; rebuild the base image too (" + cli() + " build)")
 }

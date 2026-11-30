@@ -183,7 +183,7 @@ func signIn(t *testing.T, f *fakeAS) (Metadata, Client, Tokens) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl, err := Register(ctx, f.Client(), md, "mono-jig test", RedirectURI(l.Addr().(*net.TCPAddr).Port), []string{"read:all", "offline_access"})
+	cl, err := Register(ctx, f.Client(), md, "msb-jig test", RedirectURI(l.Addr().(*net.TCPAddr).Port), []string{"read:all", "offline_access"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,8 +270,8 @@ func TestSource(t *testing.T) {
 	var lock sync.Mutex
 	locker := func() (func(), error) { lock.Lock(); return lock.Unlock, nil }
 	// Two brokers (two sandboxes) share the store and the lock.
-	a := &Source{TokenEndpoint: md.TokenEndpoint, ClientID: cl.ID, Resource: md.Resource, Store: store, Lock: locker, Client: f.Client(), Login: "mono-jig login example"}
-	b := &Source{TokenEndpoint: md.TokenEndpoint, ClientID: cl.ID, Resource: md.Resource, Store: store, Lock: locker, Client: f.Client(), Login: "mono-jig login example"}
+	a := &Source{TokenEndpoint: md.TokenEndpoint, ClientID: cl.ID, Resource: md.Resource, Store: store, Lock: locker, Client: f.Client(), Login: "jig login example"}
+	b := &Source{TokenEndpoint: md.TokenEndpoint, ClientID: cl.ID, Resource: md.Resource, Store: store, Lock: locker, Client: f.Client(), Login: "jig login example"}
 	t1, err := a.Token()
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +314,7 @@ func TestSource(t *testing.T) {
 	f.live = map[string]bool{}
 	f.mu.Unlock()
 	a.access = ""
-	if _, err := a.Token(); err == nil || !strings.Contains(err.Error(), "run mono-jig login example") {
+	if _, err := a.Token(); err == nil || !strings.Contains(err.Error(), "run jig login example") {
 		t.Errorf("revoked: %v", err)
 	}
 }

@@ -21,7 +21,7 @@ type githubSettings struct {
 	// <sub>.ghe.com; unverified for the latter).
 	Host string `json:"host,omitempty"`
 	// Token: "gh" (the user's own gh login on the Mac) or "keychain"
-	// (keychainGitHub).
+	// (keychainGitHub()).
 	Token string `json:"token"`
 }
 
@@ -35,11 +35,11 @@ func or(s, def string) string {
 	return s
 }
 
-const keychainGitHub = "mono-jig-github"
+func keychainGitHub() string { return KeychainItem("github") }
 
 var GitHub = ProviderCLI{
 	Name:  "github",
-	Usage: "login github [<user>] [--host <host>] [--keychain]\n                        the same on github.com (or <host>, with its API at\n                        api.<host>), with your gh login's token\n", Keychain: keychainGitHub, Login: loginGitHub,
+	Usage: "login github [<user>] [--host <host>] [--keychain]\n                        the same on github.com (or <host>, with its API at\n                        api.<host>), with your gh login's token\n", Keychain: "github", Login: loginGitHub,
 	Status: func(s Settings) string {
 		g := ProviderSettings[githubSettings](s, "github")
 		if g == nil {
@@ -81,14 +81,14 @@ func githubBroker(s Settings) providers.Provider {
 // githubTokenCommand prints the GitHub token for the broker.
 func githubTokenCommand(g githubSettings) string {
 	if g.Token == "keychain" {
-		return KeychainCommand(keychainGitHub)
+		return KeychainCommand(keychainGitHub())
 	}
 	return "gh auth token --hostname " + g.host()
 }
 
 func githubTokenSource(g githubSettings) string {
 	if g.Token == "keychain" {
-		return "the Keychain (" + keychainGitHub + ")"
+		return "the Keychain (" + keychainGitHub() + ")"
 	}
 	return "your gh login"
 }
@@ -127,7 +127,7 @@ func loginGitHub(args []string) {
 	}
 	if g.Token == "keychain" {
 		tok := ReadSecret("a GitHub token (repo scope, or a fine-grained token with contents, pull requests and actions; input hidden): ")
-		KeychainStore(keychainGitHub, g.host(), tok)
+		KeychainStore(keychainGitHub(), g.host(), tok)
 	} else {
 		if _, err := exec.LookPath("gh"); err != nil {
 			fail("gh isn't installed: brew install gh, or use --keychain")

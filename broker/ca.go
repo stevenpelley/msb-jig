@@ -44,7 +44,7 @@ func NewCA(sandbox string, domains ...string) (*CA, error) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:                serial(),
-		Subject:                     pkix.Name{CommonName: "mono-jig broker CA (" + sandbox + ")"},
+		Subject:                     pkix.Name{CommonName: "msb-jig broker CA (" + sandbox + ")"},
 		NotBefore:                   time.Now().Add(-time.Hour),
 		NotAfter:                    time.Now().AddDate(5, 0, 0),
 		IsCA:                        true,
@@ -96,7 +96,7 @@ func LoadOrCreateCA(dir, sandbox string, domains ...string) (*CA, error) {
 		ca := &CA{Cert: cert, Key: key, leafs: map[string]*tls.Certificate{}}
 		for _, d := range domains {
 			if !ca.covers(d) {
-				return nil, fmt.Errorf("%s can't sign for %s, which the broker now serves: the sandbox trusts only this CA; remove the sandbox (mono-jig rm) and create it again", certFile, d)
+				return nil, fmt.Errorf("%s can't sign for %s, which the broker now serves: the sandbox trusts only this CA; remove the sandbox and create it again", certFile, d)
 			}
 		}
 		return ca, nil

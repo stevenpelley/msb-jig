@@ -15,7 +15,7 @@ import (
 // <state>/share on the Mac, at /mnt/host in the guest (and ~/host, a link
 // to it), the one folder the agent writes on the Mac by default: nothing
 // on the Mac runs from it. More folders are mounted with
-// mono-jig create -v <host>:<guest>:ro|rw: microsandbox can't change a
+// <cli> create -v <host>:<guest>:ro|rw: microsandbox can't change a
 // sandbox's mounts afterwards, so the list is saved in
 // <state>/mounts.json and the supervisor applies it at create. Guest
 // paths are under /mnt: the agent's home is made at the first start, and
@@ -58,7 +58,7 @@ func parseMount(spec string) (Mount, error) {
 		return Mount{}, fmt.Errorf("-v %s: the mode is ro or rw, and nothing else", spec)
 	}
 	if !strings.HasPrefix(parts[0], "/") && !strings.HasPrefix(parts[0], ".") {
-		return Mount{}, fmt.Errorf("-v %s: the host folder starts with / or . (to msb, anything else names a volume, which mono-jig doesn't mount)", spec)
+		return Mount{}, fmt.Errorf("-v %s: the host folder starts with / or . (to msb, anything else names a volume, which %s doesn't mount)", spec, cli())
 	}
 	host, err := filepath.Abs(parts[0])
 	if err != nil {

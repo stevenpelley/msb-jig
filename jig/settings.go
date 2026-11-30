@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 )
 
-// settings are what mono-jig login records, in <root>/settings.json:
+// settings are what login records, in <root>/settings.json:
 // which providers the broker serves, and as whom, each under its login
-// name (ProviderCLI), the image mono-jig build made, and the extra
+// name (ProviderCLI), the image build made, and the extra
 // CAs' files. No secrets: tokens stay in the Keychain or in the tools' own
 // logins on the Mac. The JIG_* variables override them
 // (ProviderCLI.broker, extraCAFiles), for the checks.
@@ -106,7 +106,7 @@ func (s *Settings) SetProvider(name string, v any) {
 
 func stateRoot() string {
 	home, _ := os.UserHomeDir()
-	return env("JIG_STATE", filepath.Join(home, ".mono-jig"))
+	return env("JIG_STATE", filepath.Join(home, "."+cli()))
 }
 
 func settingsPath() string { return filepath.Join(stateRoot(), "settings.json") }

@@ -52,7 +52,7 @@ func (g GitLab) Handlers(_ context.Context, b *Builder) (map[string]http.Handler
 
 // GlabMarker is the first line of glab's config, as provision.sh wrote it
 // before guest.Config, so those files stay ours.
-const GlabMarker = "# Written by mono-jig provision.sh; rewritten on every start."
+const GlabMarker = "# Written by msb-jig provision.sh; rewritten on every start."
 
 // Guest: glab and git call the broker as a self-hosted GitLab (in proxy
 // mode, GitLab's own host, which the broker terminates). The token is a

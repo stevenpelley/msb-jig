@@ -20,7 +20,7 @@ import (
 	"github.com/stevenpelley/msb-jig/sandbox"
 )
 
-// The supervisor (started by mono-jig start or create, as this executable
+// The supervisor (started by <cli> start or create, as this executable
 // with JIG_SUPERVISOR=<name>): one process per sandbox that serves
 // the broker and owns the VM (docs/microsandbox.md, "Tying the broker's
 // lifecycle to the sandbox's").
@@ -38,14 +38,14 @@ import (
 // route and the proxy are set when the sandbox is created; rm and
 // create again to change them.
 //
-// The providers come from mono-jig login (settings.json and the
+// The providers come from <cli> login (settings.json and the
 // Keychain; registry.go and login_<provider>.go); the JIG_* variables
 // below override them.
 //
 // Environment:
 //
-//	JIG_STATE                 state directories (default ~/.mono-jig)
-//	JIG_IMAGE                 the OCI image (default: the one mono-jig build made, else JIG_BASE_IMAGE)
+//	JIG_STATE                 state directories (default ~/.<cli>, Track.Name)
+//	JIG_IMAGE                 the OCI image (default: the one <cli> build made, else JIG_BASE_IMAGE)
 //	JIG_BASE_IMAGE            what the base image builds on (default ubuntu:26.04; base uses apt)
 //	JIG_MEMORY                MiB (default 4096)
 //	JIG_CPUS                  vCPUs (default 4)
@@ -54,19 +54,19 @@ import (
 //	JIG_LAYERS                more allowlist layer files (an org's), before the user's (<state root>/allowlist.yaml)
 //	JIG_GITLAB_USER           the GitLab user the agent acts for; empty: no GitLab provider
 //	JIG_GITLAB_URL            default https://gitlab.com
-//	JIG_GITLAB_TOKEN_COMMAND  default: glab's own login, or the Keychain item mono-jig-gitlab
+//	JIG_GITLAB_TOKEN_COMMAND  default: glab's own login, or the Keychain item <cli>-gitlab
 //	JIG_GITHUB_USER           the GitHub user the agent acts for; empty: no GitHub provider
 //	JIG_GITHUB_HOST           default github.com; the API is at api.<host>
-//	JIG_GITHUB_TOKEN_COMMAND  default: gh's own login, or the Keychain item mono-jig-github
-//	JIG_CLAUDE_TOKEN_COMMAND  default: the Keychain item mono-jig-claude, if it exists
+//	JIG_GITHUB_TOKEN_COMMAND  default: gh's own login, or the Keychain item <cli>-github
+//	JIG_CLAUDE_TOKEN_COMMAND  default: the Keychain item <cli>-claude, if it exists
 //	JIG_AWS_PROFILES          AWS profiles for the AWS MCP proxy, the first the default, space-separated; empty: no AWS
 //	JIG_AWS_MCP_COMMAND       default: the embedded aws-mcp-proxy wrapper under uv
 
 const (
 	guestUser   = "agent"
 	brokerPort  = 443 // server mode: the vsock port, and the guest's loopback port
-	guestCA     = "/usr/local/share/ca-certificates/mono-jig-broker-src.crt"
-	provisioned = "/var/lib/mono-jig/provisioned"
+	guestCA     = "/usr/local/share/ca-certificates/msb-jig-broker-src.crt"
+	provisioned = "/var/lib/msb-jig/provisioned"
 	// provisionDir is where the supervisor writes provision/, every start.
 	provisionDir = "/root/provision"
 	// dockerDir is on its own ext4 disk: the root is overlayfs, and Docker's

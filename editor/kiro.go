@@ -129,7 +129,7 @@ func (k Kiro) Configure(root string, p Profile) error {
 		return err
 	}
 	cfg := filepath.Join(data, "ssh_config")
-	flat := "# Written by mono-jig: no sandboxes yet.\n"
+	flat := "# Written by msb-jig: no sandboxes yet.\n"
 	if _, err := os.Stat(p.SSHConfig); err == nil {
 		// The root's Include glob (<root>/*/ssh_config) matches this
 		// file too, and it's read first (_ sorts before letters): its

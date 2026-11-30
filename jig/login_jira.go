@@ -19,7 +19,7 @@ import (
 // needed) and pastes into the Keychain. The site, its cloud ID and the
 // token's account email go in settings.json.
 
-const keychainJira = "mono-jig-jira"
+func keychainJira() string { return KeychainItem("jira") }
 
 type jiraSettings struct {
 	Site    string `json:"site"`    // example.atlassian.net
@@ -30,7 +30,7 @@ type jiraSettings struct {
 var Jira = ProviderCLI{
 	Name:     "jira",
 	Usage:    "login jira [<site>]     store a read-only scoped Jira API token for a site (example.atlassian.net)\n",
-	Keychain: keychainJira, Login: loginJira,
+	Keychain: "jira", Login: loginJira,
 	Status: func(s Settings) string {
 		j := ProviderSettings[jiraSettings](s, "jira")
 		if j == nil {
@@ -38,7 +38,7 @@ var Jira = ProviderCLI{
 		}
 		st := j.Site + " as " + j.Email + ", read-only through the broker"
 		if JiraTokenCommand() == "" {
-			st += "; no token in the Keychain (" + keychainJira + "): run login jira again"
+			st += "; no token in the Keychain (" + keychainJira() + "): run login jira again"
 		}
 		return st
 	},
@@ -52,8 +52,8 @@ var Jira = ProviderCLI{
 // JIG_JIRA_TOKEN_COMMAND (empty: off); "" if there's none.
 func JiraTokenCommand() string {
 	cmd, set := os.LookupEnv("JIG_JIRA_TOKEN_COMMAND")
-	if !set && KeychainHas(keychainJira) {
-		cmd = KeychainCommand(keychainJira)
+	if !set && KeychainHas(keychainJira()) {
+		cmd = KeychainCommand(keychainJira())
 	}
 	return cmd
 }
@@ -104,11 +104,11 @@ func loginJira(args []string) {
 	if err := jiraCheck(cloudID, email, tok); err != nil {
 		fail("the token doesn't work: %v", err)
 	}
-	KeychainStore(keychainJira, "mono-jig", tok)
+	KeychainStore(keychainJira(), cli(), tok)
 	s := LoadSettings()
 	s.SetProvider("jira", jiraSettings{Site: site, CloudID: cloudID, Email: email})
 	SaveSettings(s)
-	fmt.Println("jira:", site, "as", email, "; token stored in the Keychain as", keychainJira)
+	fmt.Println("jira:", site, "as", email, "; token stored in the Keychain as", keychainJira())
 }
 
 var jiraClient = &http.Client{Timeout: 30 * time.Second}

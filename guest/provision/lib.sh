@@ -27,7 +27,7 @@ client_env() {
   sed -i "/^# $name begin\$/,/^# $name end\$/d" /etc/environment
   (( $# )) || return 0
   {
-    echo "# Written by mono-jig provision.sh."
+    echo "# Written by msb-jig provision.sh."
     for kv in "$@"; do printf 'export %s="%s"\n' "${kv%%=*}" "${kv#*=}"; done
   } >"/etc/profile.d/$name.sh"
   chmod 0644 "/etc/profile.d/$name.sh"

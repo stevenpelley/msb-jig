@@ -24,10 +24,10 @@ import (
 // Sandbox images. Every new sandbox starts from an image built on the
 // Mac (newSandboxImage): create builds it first, with Docker or Podman,
 // which answer from their cache when nothing changed, so the guest never
-// installs mono-jig's parts itself. mono-jig build builds the same ahead
+// installs the harness's parts itself. <cli> build builds the same ahead
 // of time:
 //
-//   - the base image, localhost/mono-jig-base:<hash>, from the
+//   - the base image, localhost/<cli>-base:<hash>, from the
 //     Dockerfile and provision/ embedded in this binary
 //     (guest/image.Dockerfile): baseImage (Ubuntu) with provision.sh's parts that depend
 //     only on the image (imageComponents: packages, the agent user, git,
@@ -43,7 +43,7 @@ import (
 // JIG_PLAIN_IMAGE=1 (or JIG_IMAGE) creates a sandbox from another image
 // instead, such as plain Ubuntu (baseImage), with everything installed at
 // its first start, for a Mac without Docker or Podman. A sandbox keeps the
-// image it was created from: mono-jig rm, then create, to move one to a
+// image it was created from: <cli> rm, then create, to move one to a
 // new image.
 
 // baseImage is the image the base image builds on, and the plain image
@@ -52,7 +52,7 @@ import (
 func baseImage() string { return env("JIG_BASE_IMAGE", track.BaseImage) }
 
 // sandboxImage is the image new sandboxes start from: JIG_IMAGE, else the
-// last image mono-jig build made, else plain Ubuntu. local is
+// last image build made, else plain Ubuntu. local is
 // true for a built image, which msb can't pull.
 func sandboxImage() (ref string, local bool) {
 	if v := os.Getenv("JIG_IMAGE"); v != "" {
@@ -96,7 +96,7 @@ func build(args []string) {
 	}
 	SaveSettings(s)
 	tag := buildImage(e, s.ImageFile, s.ImageContext)
-	fmt.Printf("new sandboxes start from %s, built again (from the cache) when created\n(an existing sandbox keeps its image: mono-jig rm <name>, then create, to move it)\n", tag)
+	fmt.Printf("new sandboxes start from %s, built again (from the cache) when created\n(an existing sandbox keeps its image: %s rm <name>, then create, to move it)\n", tag, cli())
 }
 
 // newSandboxImage readies the image for a sandbox about to be created, and
@@ -128,7 +128,7 @@ func newSandboxImage(name string) {
 	s := LoadSettings()
 	if s.ImageFile != "" {
 		if _, err := os.Stat(s.ImageFile); err != nil {
-			fail("your Dockerfile %s: %v\n(mono-jig build, without -f, to build the base image alone)", s.ImageFile, err)
+			fail("your Dockerfile %s: %v\n(%s build, without -f, to build the base image alone)", s.ImageFile, err, cli())
 		}
 	}
 	what := "the base image"
@@ -200,7 +200,7 @@ func buildImage(engine, file, ctxDir string) string {
 // (baseDir its context): a buildx builder on the docker-container
 // driver (Podman Desktop's docker, for one) reads a FROM image only from
 // a registry, never from the engine's own images, so a plain build FROM
-// localhost/mono-jig-base failed there (2026-11-30). The base target
+// localhost/<cli>-base failed there (2026-11-30). The base target
 // repeats buildBase's build, so it comes from the cache.
 func buildUser(engine, file, ctxDir, baseDir string) string {
 	if b, err := os.ReadFile(file); err == nil && hasSyntaxDirective(string(b)) {
@@ -209,7 +209,7 @@ func buildUser(engine, file, ctxDir, baseDir string) string {
 	if engine == "docker" {
 		return bakeUser(file, ctxDir, baseDir)
 	}
-	idf, err := os.CreateTemp("", "mono-jig-iid-")
+	idf, err := os.CreateTemp("", "msb-jig-iid-")
 	if err != nil {
 		fail("%v", err)
 	}
@@ -233,12 +233,12 @@ func buildUser(engine, file, ctxDir, baseDir string) string {
 // bakeUser builds file on the base image with docker buildx bake
 // (buildUser), under a temporary tag, and tags the result by its ID.
 func bakeUser(file, ctxDir, baseDir string) string {
-	tmp := fmt.Sprintf("localhost/mono-jig-build:%d", os.Getpid())
+	tmp := fmt.Sprintf("localhost/%s-build:%d", cli(), os.Getpid())
 	def, err := bakeFile(baseDir, file, ctxDir, tmp)
 	if err != nil {
 		fail("%v", err)
 	}
-	f, err := os.CreateTemp("", "mono-jig-bake-*.json")
+	f, err := os.CreateTemp("", "msb-jig-bake-*.json")
 	if err != nil {
 		fail("%v", err)
 	}
@@ -297,7 +297,7 @@ func userTag(id string) (string, error) {
 	if len(h) < 12 || strings.Trim(h, "0123456789abcdef") != "" {
 		return "", fmt.Errorf("unexpected image ID %q", id)
 	}
-	return "localhost/mono-jig:" + h[:12], nil
+	return "localhost/" + cli() + ":" + h[:12], nil
 }
 
 // baseArgs are the base image's build arguments.
@@ -324,7 +324,7 @@ func baseTag() string {
 	for _, s := range slices.Concat([]string{baseDockerfile()}, baseArgs(), extraCAs()) {
 		fmt.Fprintf(h, "%d:%s", len(s), s)
 	}
-	return "localhost/mono-jig-base:" + hex.EncodeToString(h.Sum(nil)[:6])
+	return "localhost/" + cli() + "-base:" + hex.EncodeToString(h.Sum(nil)[:6])
 }
 
 // buildBase builds the base image in dir (baseContext).
@@ -342,11 +342,11 @@ func buildBase(engine, dir string) string {
 // directory, for the caller to remove: the embedded Dockerfile and
 // provision/, and the extra CAs (ca/).
 func baseContext() string {
-	dir, err := os.MkdirTemp("", "mono-jig-base-")
+	dir, err := os.MkdirTemp("", "msb-jig-base-")
 	if err != nil {
 		fail("%v", err)
 	}
-	files := map[string]string{"Dockerfile": baseDockerfile(), "ca/README": "Extra CAs (mono-jig ca), one .crt each.\n"}
+	files := map[string]string{"Dockerfile": baseDockerfile(), "ca/README": "Extra CAs (" + cli() + " ca), one .crt each.\n"}
 	for name, body := range provisionFiles() {
 		files["provision/"+name] = body
 	}

@@ -1,8 +1,8 @@
-# AGENTS.md — mono-jig
+# AGENTS.md — msb-jig
 
-**mono-jig: the jig for the monorepo.** A packaged sandbox for coding
-agents, built for this monorepo's projects and their environment rather
-than a sandbox product plus settings (what sets it apart from sbx and
+**msb-jig: a jig for coding agents on microsandbox.** A packaged sandbox
+for coding agents, built for its users' projects and their environment
+rather than a sandbox product plus settings (what sets it apart from sbx and
 OpenShell). It serves one-shot investigations and vulnerability
 remediation, and everyday development. It limits what the agent can
 reach, mainly over the network, with finer rules than the providers' own
@@ -11,24 +11,33 @@ roles and tokens allow. Design notes plus the code (Go module `github.com/steven
 
 **This repository is the library** (since 2026-11-24, split from the
 user's personal monorepo with its history; `docs/library-split.md`). The
-personal track's command, `mono-jig` (`jig.Main(jig.Personal())`), stays
-in that monorepo and imports this module; the commands, state directory
-and Keychain items keep the name `mono-jig`. A work track is its own
-command in its own repository. **To write or change a track, start with
+personal track's command (`jig.Main` with `jig.Personal()`) stays in
+that monorepo and imports this module. A work track is its own command
+in its own repository. Each track names its command (`Track.Name`),
+which also names its state directory, Keychain items, images and SSH
+hosts. **To write or change a track, start with
 `docs/tracks.md`**: the `Track` fields, each seam, what's fixed, and a
 checklist. Work names (hosts, services, accounts, tools) never go in this
 repository; library changes a work track needs use placeholders
 (`example.org`).
 
-**Named mono-jig on 2026-11-23** (user): before that the project was
+**Nothing here names a track** (user, 2026-11-30): this repository is
+the library, and no track's name belongs in it. The docs write `<cli>`
+for the implementing CLI binary, the track's command (`Track.Name`):
+`<cli> create <name>`, `~/.<cli>`, the Keychain item `<cli>-gitlab`,
+`localhost/<cli>-base`. Notes on history before the split use it too,
+for the personal track's command (`cmd/<cli>/` was its directory). What
+the library names itself, in the guest (`/opt/msb-jig`, `/etc/msb-jig`,
+`/var/lib/msb-jig`), in the broker's refusals ("msb-jig broker: …") and
+in the files it marks as written, is `msb-jig`.
+
+**Named on 2026-11-23** (user): before that the project was
 `mcp-restrict` (directory and branch) and had another CLI name, state
-directory and Keychain prefix. Since 2026-11-27 (user) the names are
-msb-jig (the library) and mono-jig (the personal track) everywhere,
-history included: the docs call the components that are gone
-`mono-jig-net` (the Lima-era network daemon), `mono-jig-msb` (the first
-microsandbox CLI), `lima/mono-jig.yaml.in`, `JIG_*` variables and a
-`LIMA_HOME` of `~/.jig`. Commit messages before 2026-11-27 still use
-the old names.
+directory and Keychain prefix. The docs call the components that are
+gone `jig-net` (the Lima-era network daemon), `jig-msb` (the first
+microsandbox CLI), `lima/<cli>.yaml.in`, `JIG_*` variables and a
+`LIMA_HOME` of `~/.jig`. Commit messages before 2026-11-27 use the old
+names, and those before 2026-11-30 the personal track's.
 
 ## Purpose
 
@@ -48,13 +57,13 @@ the old names.
    **Configurable into a general dev sandbox** (2026-11-22): the egress
    allowlist comes in layers: the base (sbx's balanced list plus our
    own groups, without the hosts of providers the broker serves), org
-   layers (`JIG_LAYERS`) and the user's `~/.mono-jig/allowlist.yaml`
-   (2026-11-23; the `mono-jig` and `dev` profiles are gone). Domain
+   layers (`JIG_LAYERS`) and the user's `~/.<cli>/allowlist.yaml`
+   (2026-11-23; the narrow and `dev` profiles are gone). Domain
    filtering is a separate policy from the broker's: the runtime's own.
    **The broker's policy covers only the managed providers.**
 
    **One process per sandbox** (2026-11-22): everything that runs
-   continuously on the Mac is packaged with the VM. The `mono-jig`
+   continuously on the Mac is packaged with the VM. The CLI's
    supervisor owns the microsandbox VM and serves the broker; the VM's
    egress policy is microsandbox's own. They start and stop together. No
    `launchd` jobs, no containers on the Mac.
@@ -108,7 +117,7 @@ Keep these parties separate when reasoning about enforcement:
 ## Current state
 
 As of 2026-11-22. **microsandbox is the VM layer** (user's decision;
-`docs/microsandbox.md`, `docs/prototype-plan.md` step 6b). `mono-jig start <name>`
+`docs/microsandbox.md`, `docs/prototype-plan.md` step 6b). `<cli> start <name>`
 (or `create`) starts one supervisor process per sandbox. It owns the VM through
 microsandbox's Go SDK and serves the broker on a Unix socket, which the
 guest reaches over vsock. If the process dies, so does the VM. The egress
@@ -134,11 +143,11 @@ The Lima backend was removed the same day (in git at `695143a`), with its
 netstack and gvisor.
 
 Still open:
-- VS Code: the bridges check runs unattended (`checks/vscode-e2e/`, step 2); the git extension's socket and the remote `code` CLI stay open; Claude Code's extension installs and works on the remote; a repo's `.vscode/settings.json` overrides our settings (no new bridge, but ports and askpass come back); `mono-jig code <name> [dir]` (now `mono-jig vscode`) checked by the user;
+- VS Code: the bridges check runs unattended (`checks/vscode-e2e/`, step 2); the git extension's socket and the remote `code` CLI stay open; Claude Code's extension installs and works on the remote; a repo's `.vscode/settings.json` overrides our settings (no new bridge, but ports and askpass come back); `<cli> code <name> [dir]` (now `<cli> vscode`) checked by the user;
 - allowing a host without `rm`: waiting for microsandbox#1538;
 - sandbox creation speed. Done: per-component timings in `run.log` (`[provision] <name> took Ns`, `sandbox running`, `provisioned`), and every new sandbox starts from an image built on the Mac with Docker or Podman (cached when unchanged), so a first start runs only `ca broker apply`. Checked on the Mac 2026-11-27: the first creation, which builds the image, spent most of its time installing Claude Code; a second creation from the cached image was much faster. Then, both done (nothing left open here):
   1. one image layer per component, done 2026-11-27: `guest.ImageDockerfile` writes a layer per baked component, in provision.sh's order, each copying only its own file and removing its apt lists, with `PROVISION_HASH` in the last layer. Built in this sandbox's Docker: from scratch 454s (base 82s, git 31s, docker 163s, claude 163s); after a change to a component the image doesn't run (`apply`), 1s (it used to rebuild everything); after a change to `70-claude.sh`, 174s (only Claude's layer). Claude's install still takes minutes whenever its layer or one before it changes; an image built on another day still gets whatever version the installer serves then. *Unverified* with Podman and on the Mac;
-  2. the Docker build at every create, done 2026-11-29, measured on the Mac (`[image]` lines; `[create]` stages in `run.log`): a create from a cached image went from 8–15 minutes to 4.6s (image 1.5s, microsandbox's create 0.8s, provisioning 1.5s). Two causes: the base's manifest digest changed on every build (Docker Desktop's provenance attestation), so `-f`'s Dockerfile missed the cache from its first layer and was loaded into microsandbox again, fixed with `--provenance=false --sbom=false`; and a `# syntax=docker/dockerfile:1.7` line in mono-jig's Dockerfile, whose frontend spent 90s resolving `localhost/mono-jig-base` (0.9s without it), removed there (the built-in frontend has `ADD --keep-git-dir`), and `build` warns about one. `ubuntu:26.04`'s metadata took 14.9s once and 0.2s the next time: Docker Hub, not ours;
+  2. the Docker build at every create, done 2026-11-29, measured on the Mac (`[image]` lines; `[create]` stages in `run.log`): a create from a cached image went from 8–15 minutes to 4.6s (image 1.5s, microsandbox's create 0.8s, provisioning 1.5s). Two causes: the base's manifest digest changed on every build (Docker Desktop's provenance attestation), so `-f`'s Dockerfile missed the cache from its first layer and was loaded into microsandbox again, fixed with `--provenance=false --sbom=false`; and a `# syntax=docker/dockerfile:1.7` line in the personal track's Dockerfile, whose frontend spent 90s resolving `localhost/<cli>-base` (0.9s without it), removed there (the built-in frontend has `ADD --keep-git-dir`), and `build` warns about one. `ubuntu:26.04`'s metadata took 14.9s once and 0.2s the next time: Docker Hub, not ours;
 - the work track: built in its own repository (2026-11-24) with GitHub limited to some owners (`github.Config.Owners`), npm (`providers.NPM`, `jig.NPM`), kiro-cli (`agent.KiroCLI`) and `Track.BrokerMode`; not yet run in a sandbox;
 - the pitch (user, 2026-11-23): a full-featured sandbox (own image, host
   folders, brokered providers, an editor over SSH). Sell it first for
@@ -166,13 +175,13 @@ The agent runs on the Mac itself and asks before running commands.
 | `broker/<provider>/routes.go` | `Routes` (`gitlab`; `github` has `ServerRoutes` and `ProxyRoutes`, one set of tables per mode, from shared route lists; in `anthropic.go` and `aws.go` for the two without per-request rules): the provider's upstreams with their credentials, then its route table (every request it serves, the check it runs, where it goes); anything unmatched is denied, except in proxy mode, where GitHub and GitLab forward unmatched reads without the credential (their last route, `anonymous.read`). The checks are beside it (`checks.go`, `mcp.go`, `graphql.go`); tests run through `providers.Build` |
 | `broker/` | The core: `broker.go` (routes, matching, decision log), `policy.go` (the shared rules: agent branches; no title tag since 2026-11-24), `upstream.go` (credential injection, header rewriting), `request.go` (reading requests as the provider does: no dot segments, no case-variant JSON keys, no URL parameters beside a checked body), `server.go` (routing by host, SNI check), `listen.go` (TLS, Unix socket, token commands), `connect.go` (proxy mode's front end: microsandbox's CONNECT proxy; terminates brokered SNI, splices the rest, refuses TLS without SNI), `ca.go` (the name-constrained CA). `gitproto/` parses pushes, `mcp/` JSON-RPC, `brokertest/` the shared test fixtures |
 | `allowlist/` | The egress allowlist: groups (`lists/sbx-balanced.yaml`, copied from sbx's balanced policy, and `lists/groups.yaml`, ours and the providers'), the base layer, user and org layers; a provider's hosts drop out when the broker serves it |
-| `jig/` | The CLI, as a library (`Track`: providers, agent, editor, backend, base image; `Main`; `Personal`). `main.go`: the commands and the usage, which lists every one (2026-11-28: `create`, `start`, the agent's and the editor's commands, `ssh`, `stop`, `rm`; `setup`, `login`, `logout`, `build`; `denied`, `allowlist`; `ca`, `ssh-config`, `self uninstall`; then what's left to msb). `setup`, `login`, `logout`, `self uninstall` in `login.go` (each provider's login, status, settings and broker provider in `login_<name>.go`, listed in `registry.go`; settings in `~/.mono-jig/settings.json`, by provider, tokens in the Keychain, extra hosts in `~/.mono-jig/allowlist.yaml`); the sandbox commands in `lifecycle.go` (`supervisor.go`: broker plus VM, this executable again with `JIG_SUPERVISOR=<name>`; `brokerhost.go` the broker, `spec.go` the sandbox from the config, `provision.go` the guest, through `sandbox.Backend`; `guestconfig.go`: the guest's settings, from the providers and the agent; `track.go`: the agent and editor in use; `remote.go`: SSH and the editor; `sshd.go`: the guest's OpenSSH sshd, for an editor that needs it (Kiro)); `ca.go`: `ca`, extra CA certificates (a TLS-inspecting proxy's root) for the image build and every start; `image.go`: every new sandbox's image, built on the Mac first (Docker or Podman, from their cache when unchanged, then `msb load` unless cached; `JIG_PLAIN_IMAGE=1` skips it), `build` ahead of time and your own Dockerfile on the base (recorded for later builds, tagged by image ID); `mounts.go`: the exchange folder, `create -v <host>:<guest>:ro\|rw` (msb's syntax, all three parts required); `brokermode.go`: the mode at create (`Track.BrokerMode`, `JIG_BROKER_MODE`), the proxy's port and password; `allowlist` prints the compiled list |
-| `cmd/mono-jig-sbx/` | The broker for an sbx sandbox: on the Mac's loopback, plain HTTP, behind a session token |
+| `jig/` | The CLI, as a library (`Track`: the command's name, providers, agent, editor, backend, base image; `Main`; `Personal`). `main.go`: the commands and the usage, which lists every one (2026-11-28: `create`, `start`, the agent's and the editor's commands, `ssh`, `stop`, `rm`; `setup`, `login`, `logout`, `build`; `denied`, `allowlist`; `ca`, `ssh-config`, `self uninstall`; then what's left to msb). `setup`, `login`, `logout`, `self uninstall` in `login.go` (each provider's login, status, settings and broker provider in `login_<name>.go`, listed in `registry.go`; settings in `~/.<cli>/settings.json`, by provider, tokens in the Keychain, extra hosts in `~/.<cli>/allowlist.yaml`); the sandbox commands in `lifecycle.go` (`supervisor.go`: broker plus VM, this executable again with `JIG_SUPERVISOR=<name>`; `brokerhost.go` the broker, `spec.go` the sandbox from the config, `provision.go` the guest, through `sandbox.Backend`; `guestconfig.go`: the guest's settings, from the providers and the agent; `track.go`: the agent and editor in use; `remote.go`: SSH and the editor; `sshd.go`: the guest's OpenSSH sshd, for an editor that needs it (Kiro)); `ca.go`: `ca`, extra CA certificates (a TLS-inspecting proxy's root) for the image build and every start; `image.go`: every new sandbox's image, built on the Mac first (Docker or Podman, from their cache when unchanged, then `msb load` unless cached; `JIG_PLAIN_IMAGE=1` skips it), `build` ahead of time and your own Dockerfile on the base (recorded for later builds, tagged by image ID); `mounts.go`: the exchange folder, `create -v <host>:<guest>:ro\|rw` (msb's syntax, all three parts required); `brokermode.go`: the mode at create (`Track.BrokerMode`, `JIG_BROKER_MODE`), the proxy's port and password; `allowlist` prints the compiled list |
+| `cmd/msb-jig-sbx/` | The broker for an sbx sandbox: on the Mac's loopback, plain HTTP, behind a session token |
 | `sandbox/` | The VM runtime (`Backend`: open from a `Spec`, exists, remove; `Guest`: files, run, jobs, stop) and `Microsandbox`, the only place the CLI's sandboxes touch the microsandbox SDK |
 | `agent/` | The coding agent (`Agent`): its provision component, its guest settings and instructions file, its editor extensions. `ClaudeCode` (`70-claude.sh`); `KiroCLI` (`70-kiro.sh`, a pinned kiro-cli; steering, permissions and settings files; 2026-11-24) |
 | `broker/npm/` | The npm provider (2026-11-24): read-only registry routes (no publish, dist-tags, access, login or tokens), tarball URLs rewritten to the broker in server mode |
 | `broker/hostedmcp/` | A vendor's hosted MCP server (2026-11-24): its endpoint only, `tools/call` allowed for a list of tools, `tools/list` filtered to it; `providers.MCPServer` wraps it, one per server, with mcpcli in the guest |
-| `broker/jira/` | Jira Cloud's REST API, read-only (2026-11-24): GETs and the POSTs that read, sent to Atlassian's gateway for the site's cloud ID with a scoped token; `providers.Jira`, `jig.Jira` (`login jira`, Keychain item `mono-jig-jira`) |
+| `broker/jira/` | Jira Cloud's REST API, read-only (2026-11-24): GETs and the POSTs that read, sent to Atlassian's gateway for the site's cloud ID with a scoped token; `providers.Jira`, `jig.Jira` (`login jira`, Keychain item `<cli>-jira`) |
 | `oauth/` | The harness as an OAuth client of a hosted MCP server (2026-11-24): discovery (RFC 9728, RFC 8414), registration of a public client (RFC 7591), sign-in with PKCE and a loopback redirect, and `Source`, the broker's refreshing access token; `jig.OAuthMCP` (`jig/login_oauth.go`) is its login, `jig/mcplist.go` lists a server's tools at login |
 | `editor/` | The editor on the Mac (`Editor`: find, configure, install, open) and how it reaches a sandbox: per-sandbox SSH keys and config; `VSCode`, with the harness's VS Code settings; `Kiro` (Kiro IDE 1.5's Remote SSH, 2026-11-25) |
 | `guest/` | What goes into the VM: `provision/` (`provision.sh`, one script for the image and the microsandbox guest, sources `lib.sh` and `components/NN-<name>.sh` in order; the `apply` component writes `guest.Config`, `ca` trusts the extra CAs), `config.go` (`guest.Config`: the environment, git settings, files and packages the supervisor builds per sandbox), `instructions/` (the agent's instructions, a section per provider), `install-keys.sh`, the image's `Dockerfile`, `mcpcli/` (the agent's MCP client, copied from the `sbx-mcp-client` skill) |
@@ -183,7 +192,7 @@ The agent runs on the Mac itself and asks before running commands.
 - Verify: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`
   (`go vet` doesn't check formatting; `gofmt -l` lists unformatted
   files without failing, hence the `test -z`), and `checks/step1-docker.sh`
-  (needs Docker; builds `mono-jig-sandbox:dev`).
+  (needs Docker; builds `msb-jig-sandbox:dev`).
 - A check reads a request the way the provider will, or the request means
   one thing to the broker and another upstream. Read bodies with
   `ReadJSONBody` or `DecodeJSON` (`broker/request.go`), never plain
@@ -217,5 +226,6 @@ The agent runs on the Mac itself and asks before running commands.
 - Experiments that need a sandbox tool or a provider account run on
   the user's machine or a throwaway account; ask before creating
   anything in a real provider.
-- This is a project in the monorepo: work on branch `mono-jig` in
-  `.sbx/mono-jig/`, per the top-level `AGENTS.md`.
+- Changes come in as pull requests on GitHub
+  (`stevenpelley/msb-jig`); a track pins this module at a commit and
+  updates the pin once the change is merged.

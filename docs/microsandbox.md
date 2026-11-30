@@ -12,7 +12,7 @@ The only API change we use: `Sandbox.Status` takes a context and returns
 an error. The checks below are from 0.7.16.
 
 **Verdict:** it works as the VM layer, and replaced Lima plus
-`mono-jig-net`'s netstack and filter on 2026-11-22. `mono-jig up`,
+`jig-net`'s netstack and filter on 2026-11-22. `<cli> up`,
 below, runs it end to end, and the broker fits behind it unchanged. The
 broker lives in the same process that owns the VM: the coupling we wanted,
 without Lima's fail-open problems.
@@ -22,7 +22,7 @@ without Lima's fail-open problems.
 The broker is ours and stays ours, with sbx and with anything else. What has
 grown complex and hard to trust is the Lima lifecycle around it:
 
-- hijacking the pidfile so Lima uses `mono-jig-net` as its network;
+- hijacking the pidfile so Lima uses `jig-net` as its network;
 - keeping `networks.yaml` in step, because if our daemon is dead Lima starts
   its own unfiltered network (fail-open, still open after a SIGKILL);
 - the boot checks for a second NIC and for port forwards;
@@ -50,12 +50,12 @@ grown complex and hard to trust is the Lima lifecycle around it:
 
 | Our piece | With microsandbox |
 |---|---|
-| `mono-jig-net` netstack, DHCP, DNS | Its in-process stack and DNS forwarder |
+| `jig-net` netstack, DHCP, DNS | Its in-process stack and DNS forwarder |
 | The domain filter (CONNECT proxy, groups, layers) | Its policy: `--net-default deny` plus `--net-rule allow@<host>[:tcp:<port>]`. We'd compile `filter/lists` into rules. |
 | Fail-closed lifecycle (pidfile, `networks.yaml`, NIC checks) | Nothing to do: the policy lives in the VM's own process (checked below) |
 | SSH over vsock, port-forward checks | `msb ssh serve <name> --stdio` as a ProxyCommand (VS Code). There's no sshd in the guest. |
-| `lima/mono-jig.yaml.in`, cloud-init | An OCI image: `provision.sh` as a Dockerfile, or run once with `msb exec` |
-| The broker (GitLab rules, the MCP filter, Anthropic) | **Unchanged.** `mono-jig-net broker` serves it on a Unix socket, and the guest reaches it over vsock. |
+| `lima/<cli>.yaml.in`, cloud-init | An OCI image: `provision.sh` as a Dockerfile, or run once with `msb exec` |
+| The broker (GitLab rules, the MCP filter, Anthropic) | **Unchanged.** `jig-net broker` serves it on a Unix socket, and the guest reaches it over vsock. |
 
 Two of its features don't fit, and we wouldn't use them:
 
@@ -71,7 +71,7 @@ Two of its features don't fit, and we wouldn't use them:
 
 ```
 Mac                                          guest
-~/.mono-jig/<name>/broker.sock  <-vsock-  127.0.0.1:443  <- git, glab, claude
+~/.<cli>/<name>/broker.sock  <-vsock-  127.0.0.1:443  <- git, glab, claude
    ^ broker (TLS, *.broker.internal)            ^ socat (root)
                                                 /etc/hosts: gitlab|github|anthropic.broker.internal -> 127.0.0.1
 ```
@@ -98,7 +98,7 @@ Mac                                          guest
 ## Tying the broker's lifecycle to the sandbox's
 
 On Lima, the broker and the filter are the network, so a dead
-`mono-jig-net` can leave the VM with an unfiltered one. Here the
+`jig-net` can leave the VM with an unfiltered one. Here the
 restriction lives in the VM's own process. A dead broker only takes away
 capabilities: the guest gets connection refused at
 `gitlab.broker.internal`, and the rest of its egress is unchanged. Every
@@ -113,17 +113,17 @@ creates the sandbox *owns* its VM:
 So the broker and the VM owner can be one process: a Go program that serves
 the broker on the socket and holds the sandbox through the SDK.
 
-**Shape:** `mono-jig run <name>` is one process per sandbox, started in
-the background by `mono-jig up <name>` with its log in the state
+**Shape:** `<cli> run <name>` is one process per sandbox, started in
+the background by `<cli> up <name>` with its log in the state
 directory. It:
 
-1. loads the CA and serves the broker on `~/.mono-jig/<name>/broker.sock`;
+1. loads the CA and serves the broker on `~/.<cli>/<name>/broker.sock`;
 2. creates or starts the named sandbox through the SDK, attached (not
    `StartSandboxDetached`), with the vsock route, the egress rules, the user
    and the image;
 3. waits:
    - the sandbox stops: close the broker, remove the socket, exit;
-   - SIGTERM (`mono-jig down`): `Stop` the sandbox, then the broker, exit;
+   - SIGTERM (`<cli> down`): `Stop` the sandbox, then the broker, exit;
    - the process dies: the VM goes with it (parent watch), and the socket
      is cleaned up on the next `up`.
 
@@ -131,8 +131,8 @@ A broker that breaks while the process lives can be restarted in place: the
 guest's route reconnects to a new listener at the same path (checked).
 
 **What users would run:**
-- `mono-jig up <name>`, `mono-jig down <name>`;
-- `mono-jig shell <name>`, i.e. `msb exec -t -u agent <name> -- bash -l`;
+- `<cli> up <name>`, `<cli> down <name>`;
+- `<cli> shell <name>`, i.e. `msb exec -t -u agent <name> -- bash -l`;
 - VS Code through the SSH config we already generate, with
   `ProxyCommand msb ssh serve <name> --stdio`.
 
@@ -144,7 +144,7 @@ compiled allowlist.
 
 Run by the agent on 2026-11-22, with the user's go-ahead. Sandboxes
 `alpine/curl`, `debian:bookworm` and `alpine`. The broker was
-`mono-jig-net broker` with the user's glab token and `mono-jig-claude`
+`jig-net broker` with the user's glab token and `<cli>-claude`
 Keychain item.
 
 | Check | Result |
@@ -173,17 +173,17 @@ Found on the way, not microsandbox's:
   "request not recognized". GitLab accepts both, and this happens on Lima
   too. Worth fixing in `broker/`.
 
-## The supervisor, built: `mono-jig up`
+## The supervisor, built: `<cli> up`
 
-Built 2026-11-22 as `cmd/mono-jig-msb`, about 450 lines, and folded into
-the `mono-jig` CLI the same day (`cmd/mono-jig/sandbox.go`), once
-microsandbox replaced Lima. The commands below are `mono-jig <cmd>`;
+Built 2026-11-22 as `cmd/jig-msb`, about 450 lines, and folded into
+the CLI the same day (`cmd/<cli>/sandbox.go`), once
+microsandbox replaced Lima. The commands below are `<cli> <cmd>`;
 `code <name>` (since 2026-11-27 `vscode <name>`, the editor's name)
 opens VS Code on the sandbox with the harness's settings.
-The broker setup it shares with `mono-jig-net` lives in `brokerd/`.
+The broker setup it shares with `jig-net` lives in `brokerd/`.
 
 - `up <name>` starts `run <name>` in the background (setsid, log in
-  `~/.mono-jig/<name>/run.log`) and waits for it to be ready.
+  `~/.<cli>/<name>/run.log`) and waits for it to be ready.
 - `run` takes a lock, then does the following in order:
   1. serves the broker on `broker.sock`;
   2. creates the sandbox the first time (`ubuntu:26.04`, 4 GiB, 4 vCPUs);
@@ -208,12 +208,12 @@ The broker setup it shares with `mono-jig-net` lives in `brokerd/`.
 - `shell` is `msb exec -t -u agent`.
 - `ssh-config` prints a Host block with `ProxyCommand msb ssh serve`.
 - `rm` is `down` plus removing the sandbox.
-- Configuration comes from `mono-jig login` (since 2026-11-23, `login.go`), under the `JIG_*` variables (the header of `sandbox.go`); before that, only the variables:
+- Configuration comes from `<cli> login` (since 2026-11-23, `login.go`), under the `JIG_*` variables (the header of `sandbox.go`); before that, only the variables:
   - `JIG_GITLAB_USER`;
   - glab's login as the GitLab token by default;
-  - the `mono-jig-claude` Keychain item for Claude.
+  - the `<cli>-claude` Keychain item for Claude.
 
-Checked on the Mac with `JIG_GITLAB_USER=<user> mono-jig-msb up jig2` (now `mono-jig up jig2`):
+Checked on the Mac with `JIG_GITLAB_USER=<user> jig-msb up jig2` (now `<cli> up jig2`):
 
 | Check | Result |
 |---|---|
@@ -287,11 +287,11 @@ variable set at create (`-e`) reaches both SSH and exec sessions.
   requires restart"), so a sandbox from an older supervisor, or one whose
   Claude setting changed, follows.
 - `provision.sh` writes the same variables to
-  `/etc/profile.d/80-mono-jig.sh` and to a marked block in
+  `/etc/profile.d/80-msb-jig.sh` and to a marked block in
   `/etc/environment`, which pam_env reads for every sshd session, login
   or not (Lima). Unverified on Lima itself.
 - *Since 2026-11-24 both come from one Go value, `guestConfig`
-  (`cmd/mono-jig/guestconfig.go`, since moved to `jig/`), and `provision.sh`'s `apply` component
+  (`cmd/<cli>/guestconfig.go`, since moved to `jig/`), and `provision.sh`'s `apply` component
   writes it; before, Go's `clientEnv` and bash's `client_env` calls were
   kept in step by a test, one profile.d file per component (80–84).*
 
@@ -321,7 +321,7 @@ block. Checked both ways on
     agent, and `evil.example.net` from a Docker container, were all
     recorded. So were Claude Code's direct calls to `api.anthropic.com`
     during provisioning.
-  - Not recorded: a connect to a bare IP. `mono-jig denied <name>`
+  - Not recorded: a connect to a bare IP. `<cli> denied <name>`
     lists the hosts, most recent first.
   - **Upstream (checked 2026-11-22):** #691, "Capture & expose network
     policy deny events", is open and asks for exactly this: a public API

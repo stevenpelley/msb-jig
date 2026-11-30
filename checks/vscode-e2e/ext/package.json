@@ -1,9 +1,9 @@
 {
-  "name": "mono-jig-bridges-probe",
-  "displayName": "mono-jig bridges probe",
+  "name": "msb-jig-bridges-probe",
+  "displayName": "msb-jig bridges probe",
   "description": "Test only (checks/vscode-e2e): runs bridges.sh in a remote terminal, saves the output, and quits.",
   "version": "0.0.1",
-  "publisher": "mono-jig",
+  "publisher": "msb-jig",
   "engines": { "vscode": "^1.90.0" },
   "extensionKind": ["workspace"],
   "activationEvents": ["onStartupFinished"],

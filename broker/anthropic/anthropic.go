@@ -33,7 +33,7 @@ func Routes(up broker.Upstreams, c Config) []broker.Route {
 	}
 }
 
-// Config is what the provider needs from mono-jig login.
+// Config is what the provider needs from the CLI's login.
 type Config struct {
 	Token  broker.Token // the user's credential (the Keychain)
 	APIURL string       // tests: the API, if not https://api.anthropic.com

@@ -34,7 +34,7 @@ func TestLoadConfigSettings(t *testing.T) {
 	SaveSettings(s)
 	c = loadConfig("t", "")
 	if g := gitlab(c); g.User != "alice" || g.URL != "https://gitlab.example.com" ||
-		!strings.Contains(g.TokenCmd, keychainGitLab) || !slices.Equal(aws(c).Profiles, []string{"a", "b"}) {
+		!strings.Contains(g.TokenCmd, keychainGitLab()) || !slices.Equal(aws(c).Profiles, []string{"a", "b"}) {
 		t.Fatalf("settings: %+v", c.broker)
 	}
 	if g, _ := c.broker.Get("github").(providers.GitHub); g.Web() != "octo.ghe.com" || g.API() != "api.octo.ghe.com" ||
@@ -86,14 +86,14 @@ func TestPruneAuthorizedKeys(t *testing.T) {
 		t.Fatalf("no file: %v", err)
 	}
 	os.MkdirAll(filepath.Dir(p), 0o700)
-	os.WriteFile(p, []byte("ssh-ed25519 AAA mono-jig-a\nssh-ed25519 BBB me@mac\nssh-ed25519 CCC mono-jig-b\n"), 0o600)
+	os.WriteFile(p, []byte("ssh-ed25519 AAA testjig-a\nssh-ed25519 BBB me@mac\nssh-ed25519 CCC testjig-b\n"), 0o600)
 	if err := pruneAuthorizedKeys(func(c string) bool { return c == sshHost("a") }); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(p); string(b) != "ssh-ed25519 BBB me@mac\nssh-ed25519 CCC mono-jig-b\n" {
+	if b, _ := os.ReadFile(p); string(b) != "ssh-ed25519 BBB me@mac\nssh-ed25519 CCC testjig-b\n" {
 		t.Fatalf("one: %q", b)
 	}
-	pruneAuthorizedKeys(func(c string) bool { return strings.HasPrefix(c, "mono-jig-") })
+	pruneAuthorizedKeys(func(c string) bool { return strings.HasPrefix(c, "testjig-") })
 	if b, _ := os.ReadFile(p); string(b) != "ssh-ed25519 BBB me@mac\n" {
 		t.Fatalf("all: %q", b)
 	}
@@ -130,7 +130,7 @@ func TestJiraBroker(t *testing.T) {
 
 // The user's image is named by its ID: the same build, the same tag.
 func TestUserTag(t *testing.T) {
-	if tag, err := userTag("sha256:0123456789abcdef0123\n"); err != nil || tag != "localhost/mono-jig:0123456789ab" {
+	if tag, err := userTag("sha256:0123456789abcdef0123\n"); err != nil || tag != "localhost/testjig:0123456789ab" {
 		t.Errorf("%q %v", tag, err)
 	}
 	for _, bad := range []string{"", "sha256:short", "sha256:0123456789abXYZ"} {

@@ -30,7 +30,7 @@ func TestCheckToolCommands(t *testing.T) {
 
 func TestAgentArgv(t *testing.T) {
 	defer func(t0 Track) { track = t0 }(track)
-	track = Track{Agent: agent.ClaudeCode{}}
+	track = Track{Name: testName, Agent: agent.ClaudeCode{}}
 	got := agentArgv("box", []string{"--resume", "a b"})
 	want := []string{"msb", "exec", "-t", "-u", "agent", "box", "--", "bash", "-lc", `cd && exec "$0" "$@"`, "claude", "--resume", "a b"}
 	if !slices.Equal(got, want) {
@@ -48,5 +48,13 @@ func TestSSHArgv(t *testing.T) {
 	}
 	if got := sshArgv("box", cmd, true); got[2] != "-t" {
 		t.Errorf("tty = %q", got)
+	}
+}
+
+func TestTrackNameRE(t *testing.T) {
+	for name, ok := range map[string]bool{"mono": true, "work-jig2": true, "": false, "Jig": false, "2jig": false, "-jig": false, "a b": false, "a/b": false} {
+		if trackNameRE.MatchString(name) != ok {
+			t.Errorf("trackNameRE.MatchString(%q) = %v, want %v", name, !ok, ok)
+		}
 	}
 }

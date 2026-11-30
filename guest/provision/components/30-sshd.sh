@@ -15,9 +15,9 @@ if want sshd; then
   install -d -m 0755 /etc/ssh/sshd_config.d /run/sshd
   # Ubuntu's sshd_config includes sshd_config.d/*.conf first, and the first
   # value sshd reads wins, so this file overrides the defaults below it.
-  cat >/etc/ssh/sshd_config.d/10-mono-jig.conf <<EOF
-# Written by mono-jig provision.sh. See docs/design.md,
-# "What the mono-jig CLI configures".
+  cat >/etc/ssh/sshd_config.d/10-msb-jig.conf <<EOF
+# Written by msb-jig provision.sh. See docs/design.md,
+# "What the CLI configures".
 AllowUsers $SANDBOX_USER
 PermitRootLogin no
 PubkeyAuthentication yes

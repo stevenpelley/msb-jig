@@ -10,7 +10,7 @@ import (
 
 // KiroCLI is kiro-cli: installed in /usr/local/bin (a pinned release),
 // reading its instructions from a global steering file
-// (~/.kiro/steering/mono-jig.md), allowed every tool without prompts
+// (~/.kiro/steering/msb-jig.md), allowed every tool without prompts
 // (~/.kiro/settings/permissions.yaml: the sandbox is the boundary), with
 // its self-update off. It signs in inside the sandbox (kiro-cli login
 // --use-device-flow), so its credential is the sandbox's; no provider
@@ -33,11 +33,11 @@ func (KiroCLI) Components() map[string]string {
 // EditorExtensions: none; kiro-cli runs in the editor's terminal.
 func (KiroCLI) EditorExtensions() []string { return nil }
 
-// KiroMarker is the first line of the files mono-jig writes for kiro-cli.
-const KiroMarker = "<!-- Written by mono-jig; edits are lost at the next start. -->"
+// KiroMarker is the first line of the files the harness writes for kiro-cli.
+const KiroMarker = "<!-- Written by msb-jig; edits are lost at the next start. -->"
 
 // kiroPermissionsMarker is the permissions file's, as a YAML comment.
-const kiroPermissionsMarker = "# Written by mono-jig; edits are lost at the next start."
+const kiroPermissionsMarker = "# Written by msb-jig; edits are lost at the next start."
 
 func (KiroCLI) Guest(_ providers.Config, instructions []string) guest.Config {
 	g := guest.Config{Files: []guest.File{
@@ -52,7 +52,7 @@ func (KiroCLI) Guest(_ providers.Config, instructions []string) guest.Config {
 	if len(instructions) > 0 {
 		// No front matter: a steering file without one is always included
 		// (unverified for kiro-cli 3.5.0).
-		g.Files = append(g.Files, guest.File{Path: "~/.kiro/steering/mono-jig.md", Owner: "user", Marker: KiroMarker,
+		g.Files = append(g.Files, guest.File{Path: "~/.kiro/steering/msb-jig.md", Owner: "user", Marker: KiroMarker,
 			Content: KiroMarker + "\n" + strings.Join(instructions, "")})
 	}
 	return g

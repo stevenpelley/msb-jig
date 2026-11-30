@@ -25,7 +25,7 @@ var (
 func Fail(f string, a ...any) { fail(f, a...) }
 
 func fail(f string, a ...any) {
-	fmt.Fprintf(os.Stderr, "mono-jig: "+f+"\n", a...)
+	fmt.Fprintf(os.Stderr, msgPrefix()+f+"\n", a...)
 	os.Exit(1)
 }
 
@@ -66,7 +66,7 @@ func create(name string, specs []string) {
 		fail("JIG_BROKER_MODE=%s: want server or proxy", mode)
 	}
 	if exists(name) {
-		fail("%s exists: mono-jig start %s, or mono-jig rm %s and create it again", name, name, name)
+		fail("%[1]s exists: %[2]s start %[1]s, or %[2]s rm %[1]s and create it again", name, cli())
 	}
 	// What an earlier sandbox of this name left, which a new one mustn't
 	// inherit.
@@ -95,7 +95,7 @@ func ensureStarted(name, state string) {
 		return
 	}
 	if !exists(name) {
-		fail("there's no sandbox %s: mono-jig create %s", name, name)
+		fail("there's no sandbox %[1]s: %[2]s create %[1]s", name, cli())
 	}
 	startSupervisor(name, state)
 }
@@ -105,7 +105,7 @@ func ensureStarted(name, state string) {
 func rm(name, state string, force bool) {
 	if pidOf(state) != 0 {
 		if !force {
-			fail("%s is started: mono-jig stop %s first, or rm -f", name, name)
+			fail("%[1]s is started: %[2]s stop %[1]s first, or rm -f", name, cli())
 		}
 		down(state)
 	}
@@ -217,8 +217,8 @@ func startSupervisor(name, state string) {
 			fail("not ready after 20 minutes; see %s", logPath)
 		case <-tick.C:
 			if _, err := os.Stat(ready); err == nil {
-				fmt.Printf("%s is started (supervisor pid %d)\n  shell:   mono-jig ssh %[3]s\n  agent:   mono-jig %[4]s %[3]s\n  editor:  mono-jig %[5]s %[3]s\n  stop:    mono-jig stop %[3]s\n",
-					name, c.Process.Pid, name, agentCmd(), track.Editor.Name())
+				fmt.Printf("%s is started (supervisor pid %d)\n  shell:   %[6]s ssh %[3]s\n  agent:   %[6]s %[4]s %[3]s\n  editor:  %[6]s %[5]s %[3]s\n  stop:    %[6]s stop %[3]s\n",
+					name, c.Process.Pid, name, agentCmd(), track.Editor.Name(), cli())
 				return
 			}
 		}

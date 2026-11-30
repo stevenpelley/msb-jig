@@ -24,13 +24,13 @@ func TestParseSize(t *testing.T) {
 // microsandbox calls, the kept tags recorded.
 func TestPruneImagesRecords(t *testing.T) {
 	t.Setenv("JIG_STATE", t.TempDir())
-	pruneImages("no-such-engine", []string{"localhost/mono-jig-base:a", "localhost/mono-jig:b"})
-	pruneImages("no-such-engine", []string{"localhost/mono-jig:b", "localhost/mono-jig-base:a"})
-	if got := loadBuiltImages(); !slices.Equal(got, []string{"localhost/mono-jig-base:a", "localhost/mono-jig:b"}) {
+	pruneImages("no-such-engine", []string{"localhost/testjig-base:a", "localhost/testjig:b"})
+	pruneImages("no-such-engine", []string{"localhost/testjig:b", "localhost/testjig-base:a"})
+	if got := loadBuiltImages(); !slices.Equal(got, []string{"localhost/testjig-base:a", "localhost/testjig:b"}) {
 		t.Errorf("recorded %q", got)
 	}
 	t.Setenv("JIG_KEEP_IMAGES", "1")
-	pruneImages("no-such-engine", []string{"localhost/mono-jig:c"})
+	pruneImages("no-such-engine", []string{"localhost/testjig:c"})
 	if got := loadBuiltImages(); len(got) != 3 {
 		t.Errorf("with JIG_KEEP_IMAGES, recorded %q", got)
 	}

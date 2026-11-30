@@ -26,7 +26,7 @@ import (
 //
 // The track chooses it (Track.BrokerMode), and JIG_BROKER_MODE overrides
 // it at create. microsandbox fixes a sandbox's network at create, so the
-// mode is saved in <state>/broker-mode, like the mounts (mono-jig rm and
+// mode is saved in <state>/broker-mode, like the mounts (<cli> rm and
 // create again to change it).
 
 const (
@@ -72,7 +72,7 @@ func listenProxy(state string) (net.Listener, error) {
 		}
 		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		if err != nil {
-			return nil, fmt.Errorf("the sandbox's proxy port, fixed when it was made: %w (free it, or mono-jig rm and create it again)", err)
+			return nil, fmt.Errorf("the sandbox's proxy port, fixed when it was made: %w (free it, or %s rm and create it again)", err, cli())
 		}
 		return l, nil
 	} else if !errors.Is(err, os.ErrNotExist) {

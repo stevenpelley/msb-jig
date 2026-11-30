@@ -3,7 +3,10 @@
 # extension, loaded for this run only, runs checks/bridges.sh in an
 # integrated terminal in the sandbox, and VS Code quits. Opens a window.
 #
-#   [EXTRA=<script>] checks/vscode-e2e/run.sh <sandbox> ours|default [out-dir]
+#   JIG_CLI=<cli> [EXTRA=<script>] checks/vscode-e2e/run.sh <sandbox> ours|default [out-dir]
+#
+# JIG_CLI is the track's command (Track.Name), which names the state
+# directory (~/.<cli>, unless JIG_STATE) and the sandbox's SSH host.
 #
 # More, by environment variable:
 #   SETTINGS='<json>'  merged over the settings (e.g. remote.SSH.defaultExtensions)
@@ -21,8 +24,9 @@
 set -euo pipefail
 name=$1 mode=$2
 here=$(cd "$(dirname "$0")" && pwd)
-root="${JIG_STATE:-$HOME/.mono-jig}"
-cfg="$root/ssh_config" host="mono-jig-$name"
+cli=${JIG_CLI:?set JIG_CLI to the track's command name (its Track.Name)}
+root="${JIG_STATE:-$HOME/.$cli}"
+cfg="$root/ssh_config" host="$cli-$name"
 out="${3:-$here/out}/$mode"
 code="${CODE:-/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code}"
 ud=$(mktemp -d "${TMPDIR:-/tmp}/jig-vscode-$mode.XXXXXX")

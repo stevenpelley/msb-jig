@@ -26,7 +26,7 @@ func TestKiroCLI(t *testing.T) {
 	for _, f := range g.Files {
 		files[f.Path] = f
 	}
-	if f := files["~/.kiro/steering/mono-jig.md"]; f.Content != KiroMarker+"\n## A\n## B\n" || f.Owner != "user" {
+	if f := files["~/.kiro/steering/msb-jig.md"]; f.Content != KiroMarker+"\n## A\n## B\n" || f.Owner != "user" {
 		t.Errorf("steering file %+v", f)
 	}
 	if f := files["~/.kiro/settings/permissions.yaml"]; !strings.Contains(f.Content, "capability: all\n    effect: allow") {

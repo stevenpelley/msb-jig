@@ -14,7 +14,7 @@ const testPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTestsOnly0123456
 // Only an ed25519 key's type and key go into the guest's script; its
 // comment, and anything that isn't a key, don't.
 func TestAuthorizedKey(t *testing.T) {
-	k, err := authorizedKey(testPub + " mono-jig-work\n")
+	k, err := authorizedKey(testPub + " testjig-work\n")
 	if err != nil || k != testPub {
 		t.Errorf("%q, %v", k, err)
 	}
@@ -40,8 +40,8 @@ func TestSSHDScript(t *testing.T) {
 }
 
 func TestKnownHostsLine(t *testing.T) {
-	l, err := knownHostsLine("mono-jig-work", testPub+" root@guest\n")
-	if err != nil || l != "mono-jig-work "+testPub+"\n" {
+	l, err := knownHostsLine("testjig-work", testPub+" root@guest\n")
+	if err != nil || l != "testjig-work "+testPub+"\n" {
 		t.Errorf("%q, %v", l, err)
 	}
 }
@@ -57,8 +57,8 @@ func TestSSHBlocks(t *testing.T) {
 	}
 	host, hop = sshBlocks("work", f, "/bin/msb", "/usr/bin/ssh", true)
 	for _, want := range []string{
-		"Host mono-jig-work\n",
-		"ProxyCommand /usr/bin/ssh -F /state/work/msb_ssh_config -W 127.0.0.1:22 mono-jig-work-msb",
+		"Host testjig-work\n",
+		"ProxyCommand /usr/bin/ssh -F /state/work/msb_ssh_config -W 127.0.0.1:22 testjig-work-msb",
 		"UserKnownHostsFile /state/work/sshd_known_hosts",
 		"StrictHostKeyChecking yes",
 		"ForwardAgent no",
@@ -67,7 +67,7 @@ func TestSSHBlocks(t *testing.T) {
 			t.Errorf("host lacks %q:\n%s", want, host)
 		}
 	}
-	for _, want := range []string{"Host mono-jig-work-msb\n", "ProxyCommand /bin/msb ssh serve work --stdio", "UserKnownHostsFile /state/work/known_hosts"} {
+	for _, want := range []string{"Host testjig-work-msb\n", "ProxyCommand /bin/msb ssh serve work --stdio", "UserKnownHostsFile /state/work/known_hosts"} {
 		if !strings.Contains(hop, want) {
 			t.Errorf("hop lacks %q:\n%s", want, hop)
 		}
@@ -78,11 +78,11 @@ func TestSSHBlocks(t *testing.T) {
 func TestSSHDComponents(t *testing.T) {
 	saved := track
 	defer func() { track = saved }()
-	track = Track{Agent: agent.KiroCLI{}, Editor: editor.Kiro{}, Backend: sandbox.Microsandbox{}}.withDefaults()
+	track = Track{Name: testName, Agent: agent.KiroCLI{}, Editor: editor.Kiro{}, Backend: sandbox.Microsandbox{}}.withDefaults()
 	if !guestSSHD() || !strings.Contains(imageComponents(), "sshd") || !strings.Contains(components(config{}), "sshd") {
 		t.Errorf("Kiro: image %q, sandbox %q", imageComponents(), components(config{}))
 	}
-	track = Track{Agent: agent.KiroCLI{}, Editor: editor.VSCode{}, Backend: sandbox.Microsandbox{}}.withDefaults()
+	track = Track{Name: testName, Agent: agent.KiroCLI{}, Editor: editor.VSCode{}, Backend: sandbox.Microsandbox{}}.withDefaults()
 	if guestSSHD() || strings.Contains(imageComponents(), "sshd") || strings.Contains(components(config{}), "sshd") {
 		t.Errorf("VS Code: image %q, sandbox %q", imageComponents(), components(config{}))
 	}

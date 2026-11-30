@@ -39,13 +39,18 @@ go build -o ~/bin/<name> ./cmd/<name>
 While changing both at once, a local `replace github.com/stevenpelley/msb-jig => ../msb-jig`
 in the track's `go.mod` (not committed) builds against a checkout.
 
-The command can have any name, but the library still calls itself
-`mono-jig` (see [Fixed for now](#fixed-for-now)).
+The command's name is the track's (`Track.Name`, required): the docs
+call it `<cli>`. It also names what the command keeps on the Mac, so two
+tracks on one Mac keep apart: the state directory (`~/.<cli>`), the
+Keychain items (`<cli>-<provider>`), the images (`localhost/<cli>-base`,
+`localhost/<cli>`) and the sandboxes' SSH hosts (`<cli>-<name>`). Build
+the binary under the same name, so the usage matches what users type.
 
 ## The Track
 
 ```go
 type Track struct {
+    Name       string               // required: the command's name (lowercase, digits, dashes)
     Providers  []jig.ProviderCLI    // login offers these, in order; the broker serves those logged in
     Agent      agent.Agent          // required
     Editor     editor.Editor        // required
@@ -58,8 +63,8 @@ type Track struct {
 }
 ```
 
-Start from `jig.Personal()` and change fields, or build one from
-scratch. The library's pieces are all exported for reuse:
+Start from `jig.Personal()`, set `Name` and change fields, or build
+one from scratch. The library's pieces are all exported for reuse:
 
 | Axis | Interface | Library's own |
 |---|---|---|
@@ -213,7 +218,7 @@ sends each call to Atlassian's gateway (`api.atlassian.com/ex/jira/<cloudId>`),
 where scoped API tokens work, with Basic `email:token`. `jig.Jira` is
 its login: the site, its cloud ID (from the site's public
 `/_edge/tenant_info`), the account's email, and a scoped read-only token
-in the Keychain (`mono-jig-jira`), checked with `GET /rest/api/3/myself`
+in the Keychain (`<cli>-jira`), checked with `GET /rest/api/3/myself`
 before it's stored.
 
 `jig.OAuthMCP` is a hosted MCP server's login for a server no vendor CLI
@@ -222,7 +227,7 @@ holds a token for: the harness is the OAuth client (`oauth/`). `login
 RFC 8414), registers a public client once (RFC 7591, a loopback
 redirect on a port kept for later logins), signs in in the Mac's browser
 (authorization code, PKCE S256, `resource`), keeps the refresh token in
-the Keychain (`mono-jig-<id>`) and the client in `settings.json`, then
+the Keychain (`<cli>-<id>`) and the client in `settings.json`, then
 lists the server's tools against the track's list. Its broker provider
 is a `providers.MCPServer` whose token is an `oauth.Source`: the access
 token in memory until a minute before it expires, then refreshed, a
@@ -248,7 +253,7 @@ at the authorization server.
 ```go
 jig.ProviderCLI{
     Name:     "example",                // login example; its key in settings.json
-    Keychain: "mono-jig-example",       // its Keychain item, if any: logout and uninstall delete it
+    Keychain: "example",                // its Keychain item, if any, <cli>-example: logout and uninstall delete it
     Usage:    "login example           store a token for Example\n",
     Login:    func(args []string) { ... },
     Status:   func(s jig.Settings) string { ... },  // "" if not logged in
@@ -258,13 +263,13 @@ jig.ProviderCLI{
 ```
 
 - **Login** asks and stores: `jig.Ask`, `jig.ReadSecret`,
-  `jig.KeychainStore`, `jig.Fail`. Non-secret settings (a user name, a
+  `jig.KeychainStore(jig.KeychainItem("example"), …)`, `jig.Fail`. Non-secret settings (a user name, a
   URL) go in `settings.json` with `s := jig.LoadSettings()`,
   `s.SetProvider(name, v)`, `jig.SaveSettings(s)`.
 - **Broker** turns the settings into the provider, or nil.
   `jig.ProviderSettings[T](s, name)` reads them back. The credential is
   a **token command** the broker runs (at most once a minute):
-  `jig.KeychainCommand(item)`, or the user's own CLI (`glab auth token`,
+  `jig.KeychainCommand(jig.KeychainItem("example"))`, or the user's own CLI (`glab auth token`,
   a password manager's, an SSO helper's). Allow an environment variable
   override (`JIG_<NAME>_TOKEN_COMMAND`) for the checks, as the library's
   do.
@@ -278,7 +283,7 @@ the user's own CLI login.
 ```go
 type Agent interface {
     Name() string
-    Command() string                  // its CLI: mono-jig <Command> <name> runs it
+    Command() string                  // its CLI: <cli> <Command> <name> runs it
     Components() map[string]string   // provision files that install it
     Guest(b providers.Config, instructions []string) guest.Config
     EditorExtensions() []string       // installed on the remote by the editor
@@ -293,14 +298,14 @@ type Agent interface {
   (a header, then each provider's section, then the track's), written
   where the agent reads them. Claude Code's go in `~/.claude/CLAUDE.md`.
 - **Command**: the CLI on the guest user's login PATH (`claude`,
-  `kiro-cli`). `mono-jig <Command> <name> [arg...]` starts the sandbox
+  `kiro-cli`). `<cli> <Command> <name> [arg...]` starts the sandbox
   if needed and runs it from `~` with the arguments. It can't be one of
-  mono-jig's own commands or the editor's name (`Main` fails).
+  the CLI's own commands or the editor's name (`Main` fails).
 - Its hosts (installer, sign-in) go in the track's allowlist.
 
 `agent.KiroCLI` is kiro-cli (`agent/70-kiro.sh`: a pinned release,
 checked by SHA-256, in `/usr/local/bin`): its instructions in
-`~/.kiro/steering/mono-jig.md`, every capability allowed in
+`~/.kiro/steering/msb-jig.md`, every capability allowed in
 `~/.kiro/settings/permissions.yaml`, self-update off. It signs in inside
 the sandbox (`kiro-cli login --use-device-flow`), so its credential is
 the sandbox's; holding it in the broker, like `anthropic` for Claude
@@ -322,7 +327,7 @@ type Editor interface {
 }
 ```
 
-`Name` is also its command: `mono-jig <Name> <name> [dir]` (`vscode`,
+`Name` is also its command: `<cli> <Name> <name> [dir]` (`vscode`,
 `kiro`) opens it on the sandbox, and `open` does the same after
 starting it.
 
@@ -375,7 +380,7 @@ Docker builds the user's Dockerfile with `docker buildx bake`, the base
 image a target in the same build: a buildx builder on the
 docker-container driver (the default on some Podman Desktop setups)
 reads a `FROM` image only from a registry, so a plain build `FROM
-localhost/mono-jig-base` failed there (2026-11-30; `jig/image.go`
+localhost/<cli>-base` failed there (2026-11-30; `jig/image.go`
 `bakeUser`). Checked with a two-stage build on both drivers in the sbx
 sandbox (buildx v0.39.0); on the Mac *unverified*.
 
@@ -392,7 +397,7 @@ against Docker in the sandbox; the microsandbox side (`Image.Remove`,
 
 | Component | Does | Debian-specific |
 |---|---|---|
-| `10-ca` | trusts the extra CAs (`mono-jig ca`) | `update-ca-certificates` |
+| `10-ca` | trusts the extra CAs (`<cli> ca`) | `update-ca-certificates` |
 | `20-base` | packages, the sandbox user | apt, `useradd` |
 | `30-sshd` | sshd (sbx only) | apt |
 | `40-git` | git, gh, glab | apt |
@@ -449,7 +454,7 @@ define:
 ```
 
 `Track.Allowlist` is the built-in layers, in order; then come the
-files in `JIG_LAYERS`, then the user's `~/.mono-jig/allowlist.yaml`.
+files in `JIG_LAYERS`, then the user's `~/.<cli>/allowlist.yaml`.
 Keep the library's base and add an organisation's layer:
 
 ```go
@@ -461,8 +466,8 @@ Allowlist: []allowlist.Layer{allowlist.Base(), allowlist.MustParseLayer("org", o
 
 or leave `allowlist.Base()` out for a stricter base: it turns on sbx's
 balanced groups and the personal providers' and Claude Code's. The
-groups in `allowlist/lists/` stay available either way. `mono-jig
-allowlist` prints the result; `mono-jig denied <name>` shows what was
+groups in `allowlist/lists/` stay available either way. `<cli>
+allowlist` prints the result; `<cli> denied <name>` shows what was
 refused.
 
 A provider's group's hosts leave the allowlist while the broker serves
@@ -472,7 +477,7 @@ exact `q.us-east-1.amazonaws.com` doesn't).
 
 ## Corporate CA
 
-Not a track field: it differs per Mac. `mono-jig ca <pem>...` records a
+Not a track field: it differs per Mac. `<cli> ca <pem>...` records a
 TLS-inspecting proxy's root; it's trusted at the image build and every
 start, with `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and
 `NODE_EXTRA_CA_CERTS` set. On the Mac, Go verifies through the System
@@ -483,11 +488,11 @@ keychain; the AWS MCP proxy under uv may need `UV_NATIVE_TLS=1`
 
 What a track can't change without a library change:
 
-- **The name `mono-jig`**: the state directory (`~/.mono-jig`, or
-  `JIG_STATE`), the Keychain items' prefix, the SSH host prefix, image
-  tags, `/etc/mono-jig`, the broker CA's subject, the usage and refusal
-  text, and the instructions' header. Harmless on a Mac with one track;
-  two on one Mac would need a `Track.Name`.
+- **The library's own name, `msb-jig`**, where it names itself rather
+  than the command (2026-11-30): the guest's paths (`/opt/msb-jig`,
+  `/etc/msb-jig`, `/var/lib/msb-jig`), the broker CA's subject, the
+  broker's refusals ("msb-jig broker: …") and the marker of the files it
+  writes. The command's name (`Track.Name`) covers the rest.
 - **The agent's namespace**: the agent pushes only to
   `agent/<user>/…` (`broker/policy.go`).
 - **The instructions' header** (`guest/instructions/header.md`).
@@ -497,8 +502,8 @@ What a track can't change without a library change:
 ## Checklist for a new track
 
 1. A repository and `cmd/<name>/main.go` as above, building with
-   `jig.Personal()` unchanged.
-2. `mono-jig ca` if the network inspects TLS; `setup` (builds the base
+   `jig.Personal()` and its `Name` set.
+2. `<cli> ca` if the network inspects TLS; `setup` (builds the base
    image ahead of the first sandbox).
 3. The allowlist layer: the organisation's package mirrors and hosts.
 4. `Track.Guest`: mirror settings for the package managers.
@@ -506,7 +511,7 @@ What a track can't change without a library change:
    one new provider at a time, each with tests from `brokertest`.
 6. The agent and editor, if not Claude Code and VS Code.
 7. Components for tools that need installing.
-8. `mono-jig create` a sandbox; `mono-jig denied` for what's missing.
+8. `<cli> create` a sandbox; `<cli> denied` for what's missing.
 
 ## Sources
 

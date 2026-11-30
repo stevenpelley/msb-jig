@@ -1,6 +1,6 @@
 package jig
 
-// The commands that set mono-jig up and take it down: setup, login,
+// The commands that set the CLI up and take it down: setup, login,
 // logout, self uninstall (docs/design.md, "Install and uninstall"). The
 // sandbox commands are in lifecycle.go.
 
@@ -18,7 +18,7 @@ import (
 
 // --- setup ---
 
-// setup checks the Mac for what mono-jig needs, writes the harness's
+// setup checks the Mac for what the CLI needs, writes the harness's
 // VS Code profile (settings, and the Remote-SSH extension in its own
 // extensions directory) and builds the base image (image.go), or pulls
 // plain Ubuntu without Docker or Podman.
@@ -73,7 +73,7 @@ func setup() {
 	}
 	image, local := sandboxImage()
 	if e := imageEngine(""); ok && image == baseImage() && os.Getenv("JIG_IMAGE") == "" && e != "" {
-		fmt.Println("building the base image with", e, "(mono-jig build)")
+		fmt.Println("building the base image with", e, "("+cli()+" build)")
 		image, local = buildImage(e, "", ""), true
 	} else if ok && image == baseImage() {
 		fmt.Println("no docker or podman: new sandboxes need one to build their image, or JIG_PLAIN_IMAGE=1\n" +
@@ -90,7 +90,7 @@ func setup() {
 	if !ok {
 		fail("setup isn't complete: fix the missing pieces above and run it again")
 	}
-	fmt.Printf("set up in %s\nnext: mono-jig login all, then mono-jig create <name>\n", root)
+	fmt.Printf("set up in %s\nnext: %[2]s login all, then %[2]s create <name>\n", root, cli())
 }
 
 // --- login, logout ---
@@ -167,6 +167,10 @@ func KeychainStore(service, account, secret string) {
 	}
 }
 
+// KeychainItem is the name of the track's Keychain item for id (a
+// provider's name): <Name>-<id>.
+func KeychainItem(id string) string { return cli() + "-" + id }
+
 // KeychainCommand is the token command that prints service's password.
 func KeychainCommand(service string) string {
 	return "security find-generic-password -s " + service + " -w"
@@ -184,7 +188,7 @@ func keychainUpdate(service, secret string) error {
 		return fmt.Errorf("the token for %s has characters the Keychain helper doesn't take", service)
 	}
 	c := exec.Command("security", "-i")
-	c.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s %s -a mono-jig -l %s -w %s\n", service, service, secret))
+	c.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s %s -a %s -l %s -w %s\n", service, cli(), service, secret))
 	out, err := c.CombinedOutput()
 	back, rerr := keychainRead(service)
 	if err != nil || rerr != nil || back != secret {
@@ -243,7 +247,7 @@ func uninstall(args []string) {
 		}
 		fmt.Println("removed", n)
 	}
-	if err := pruneAuthorizedKeys(func(c string) bool { return strings.HasPrefix(c, "mono-jig-") }); err != nil {
+	if err := pruneAuthorizedKeys(func(c string) bool { return strings.HasPrefix(c, cli()+"-") }); err != nil {
 		fail("%v", err)
 	}
 	for _, k := range keychainItems() {
@@ -255,7 +259,7 @@ func uninstall(args []string) {
 	fmt.Println("removed", root, "and the Keychain items")
 	switch {
 	case brew:
-		fmt.Println("to finish: brew uninstall mono-jig (and microsandbox, if nothing else uses it)")
+		fmt.Println("to finish: brew uninstall " + cli() + " (and microsandbox, if nothing else uses it)")
 	case self != "":
 		if err := os.Remove(self); err != nil {
 			fail("%v", err)

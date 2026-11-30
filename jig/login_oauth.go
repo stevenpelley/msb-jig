@@ -29,7 +29,7 @@ type OAuthMCP struct {
 	URL        string   // the MCP endpoint
 	Scopes     []string // the scopes asked for: read scopes, and offline_access for a refresh token
 	Tools      []string // the tools the agent may call (read-only ones)
-	ClientName string   // the client's name as registered; default "mono-jig"
+	ClientName string   // the client's name as registered; default the track's Name
 }
 
 // oauthSettings are settings.json's entry for an OAuthMCP: the
@@ -43,7 +43,7 @@ type oauthSettings struct {
 	Scopes        []string `json:"scopes"`
 }
 
-func (o OAuthMCP) keychain() string { return "mono-jig-" + o.ID }
+func (o OAuthMCP) keychain() string { return KeychainItem(o.ID) }
 
 func (o OAuthMCP) title() string { return or(o.Title, o.ID) }
 
@@ -57,7 +57,7 @@ func (o OAuthMCP) envName() string {
 func (o OAuthMCP) CLI() ProviderCLI {
 	return ProviderCLI{
 		Name:     o.ID,
-		Keychain: o.keychain(),
+		Keychain: o.ID,
 		Usage:    fmt.Sprintf("%-24ssign in to %s's MCP server in the browser (the harness is the OAuth client)\n", "login "+o.ID, o.title()),
 		Login:    o.login,
 		Status: func(s Settings) string {
@@ -106,7 +106,7 @@ func (o OAuthMCP) broker(s Settings) providers.Provider {
 		Store:  keychainStore(o.keychain()),
 		Lock:   func() (func(), error) { return lockFile(filepath.Join(stateRoot(), o.ID+".oauth.lock")) },
 		Client: oauthClient(),
-		Login:  "mono-jig login " + o.ID,
+		Login:  cli() + " login " + o.ID,
 	}
 	p.Token = src.Token
 	return p
@@ -199,7 +199,7 @@ func (o OAuthMCP) client(ctx context.Context, c *http.Client, md oauth.Metadata,
 	if err != nil {
 		fail("%v", err)
 	}
-	name := or(o.ClientName, "mono-jig")
+	name := or(o.ClientName, cli())
 	cl, err := oauth.Register(ctx, c, md, name, oauth.RedirectURI(l.Addr().(*net.TCPAddr).Port), o.Scopes)
 	if err != nil {
 		l.Close()

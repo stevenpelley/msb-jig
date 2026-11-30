@@ -58,7 +58,7 @@ func listMCPTools(ctx context.Context, c *http.Client, url, token string) ([]mcp
 		return rpcResult(resp, id)
 	}
 	init := map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]string{"name": "mono-jig", "version": "1"}}
+		"clientInfo": map[string]string{"name": cli(), "version": "1"}}
 	if _, err := call(1, "initialize", init); err != nil {
 		return nil, err
 	}
