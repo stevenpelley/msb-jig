@@ -1,6 +1,7 @@
 package jig
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -94,5 +95,44 @@ func TestHasSyntaxDirective(t *testing.T) {
 		if got := hasSyntaxDirective(in); got != want {
 			t.Errorf("%q: %v, want %v", in, got, want)
 		}
+	}
+}
+
+// The bake file builds the base as buildBase does (so it comes from the
+// cache) and the user's Dockerfile with that target in place of the base
+// image's tag, which a docker-container builder can't read locally.
+func TestBakeFile(t *testing.T) {
+	b, err := bakeFile("/tmp/base", "/home/u/img/Dockerfile", "/home/u/img", "localhost/mono-jig-build:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var def struct {
+		Target map[string]struct {
+			Context, Dockerfile string
+			Args, Contexts      map[string]string
+			Platforms, Tags     []string
+		}
+	}
+	if err := json.Unmarshal(b, &def); err != nil {
+		t.Fatal(err)
+	}
+	base, user := def.Target["base"], def.Target["user"]
+	if base.Context != "/tmp/base" || base.Dockerfile != "/tmp/base/Dockerfile" || len(base.Tags) != 0 {
+		t.Errorf("base %+v", base)
+	}
+	for _, a := range baseArgs() {
+		k, v, _ := strings.Cut(a, "=")
+		if base.Args[k] != v {
+			t.Errorf("base arg %s = %q, want %q", k, base.Args[k], v)
+		}
+	}
+	if len(base.Args) != len(baseArgs()) {
+		t.Errorf("base args %v", base.Args)
+	}
+	if user.Context != "/home/u/img" || user.Dockerfile != "/home/u/img/Dockerfile" ||
+		user.Args["JIG_BASE"] != baseTag() || user.Contexts[baseTag()] != "target:base" ||
+		!reflect.DeepEqual(user.Tags, []string{"localhost/mono-jig-build:1"}) ||
+		!reflect.DeepEqual(user.Platforms, base.Platforms) || len(base.Platforms) != 1 {
+		t.Errorf("user %+v", user)
 	}
 }
