@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/stevenpelley/msb-jig/agent"
 )
 
 var (
@@ -276,11 +278,21 @@ func sshArgv(name string, cmd []string, tty bool) []string {
 	if len(cmd) == 0 {
 		return []string{"msb", "exec", "-t", "-u", guestUser, name, "--", "bash", "-l"}
 	}
+	return execArgv(name, "", cmd, tty)
+}
+
+// execArgv runs cmd as the guest user in a login shell (for its PATH),
+// from dir (absolute), or the user's home.
+func execArgv(name, dir string, cmd []string, tty bool) []string {
 	argv := []string{"msb", "exec"}
 	if tty {
 		argv = append(argv, "-t")
 	}
-	return append(append(argv, "-u", guestUser, name, "--", "bash", "-lc", `cd && exec "$0" "$@"`), cmd...)
+	cd := "cd"
+	if dir != "" {
+		cd = "cd " + dir
+	}
+	return append(append(argv, "-u", guestUser, name, "--", "bash", "-lc", cd+` && exec "$0" "$@"`), cmd...)
 }
 
 func isTerminal(f *os.File) bool {
@@ -288,9 +300,9 @@ func isTerminal(f *os.File) bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
-// agentCLI runs the track's agent CLI in the sandbox with args, from the
-// guest user's home, in a login shell (for its PATH). It starts the
-// sandbox first if it's stopped.
+// agentCLI runs the track's agent CLI in the sandbox with args (the
+// agent's Args if none), from agent.Workspace, in a login shell (for its
+// PATH). It starts the sandbox first if it's stopped.
 func agentCLI(name, state string, args []string) {
 	msb, err := exec.LookPath("msb")
 	if err != nil {
@@ -302,5 +314,8 @@ func agentCLI(name, state string, args []string) {
 
 // agentArgv is the msb command line agentCLI runs.
 func agentArgv(name string, args []string) []string {
-	return sshArgv(name, append([]string{agentCmd()}, args...), true)
+	if len(args) == 0 {
+		args = track.Agent.Args()
+	}
+	return execArgv(name, agent.Workspace, append([]string{agentCmd()}, args...), true)
 }

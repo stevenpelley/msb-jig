@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stevenpelley/msb-jig/agent"
 	"github.com/stevenpelley/msb-jig/guest"
 	"github.com/stevenpelley/msb-jig/sandbox"
 )
@@ -67,8 +68,9 @@ rm -f /root/provision.sh  # the single script before provision/
 bash %[11]s/provision.sh
 home=$(getent passwd %[2]s | cut -d: -f6)
 if [ -d %[8]s ] && [ ! -e "$home/host" ]; then ln -s %[8]s "$home/host"; fi
+if [ ! -e %[12]s ]; then install -d -o %[2]s -g "$(id -gn %[2]s)" %[12]s; fi
 mkdir -p %[9]s && touch %[10]s
-`, first, guestUser, guestUID, comps, guestCA, guest.ConfigFile, guestCAFile, shareGuest, filepath.Dir(provisioned), provisioned, provisionDir)
+`, first, guestUser, guestUID, comps, guestCA, guest.ConfigFile, guestCAFile, shareGuest, filepath.Dir(provisioned), provisioned, provisionDir, agent.Workspace)
 	out, code, err := sb.Run(ctx, script)
 	if err != nil {
 		return err

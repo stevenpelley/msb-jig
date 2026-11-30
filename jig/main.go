@@ -49,7 +49,7 @@ same, and also runs the sandbox's broker:
                           also has ~/.`+c+`/<name>/share at /mnt/host (and ~/host)
   start <name>            start it and its broker, in the background
                           (log: ~/.`+c+`/<name>/run.log)
-  `+pad(ag+" <name> [arg...]", 24)+`run `+ag+` in the sandbox, from the agent user's home
+  `+pad(ag+" <name> [arg...]", 24)+`run `+ag+` in the sandbox, from ~/workspace
   `+pad(ed+" <name> [dir]", 24)+`open `+ed+` on the sandbox, on dir (relative to the agent
                           user's home; default the home)
   ssh <name> [cmd...]     a login shell as the agent user, or cmd from its home
