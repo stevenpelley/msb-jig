@@ -85,6 +85,10 @@ func TestMatchPath(t *testing.T) {
 		{"/a/{x}/c", "/a/b/c/d", false, nil},
 		{"/api/v4/{path...}", "/api/v4/projects/1", true, map[string]string{"path": "projects/1"}},
 		{"/api/v4/{path...}", "/api/v4", false, nil},
+		// The root: proxy mode's api.github.com/ (gh auth status).
+		{"/", "/", true, map[string]string{}},
+		{"/{path...}", "/", false, nil},
+		{"/", "/user", false, nil},
 		{"/{repo...}/info/refs", "/g/s/p.git/info/refs", true, map[string]string{"repo": "g/s/p.git"}},
 		{"/{repo...}/info/refs", "/info/refs", false, nil},
 		{"/{repo...}/info/refs", "/g//p/info/refs", false, nil},

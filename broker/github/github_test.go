@@ -163,6 +163,7 @@ func TestGitHubAPI(t *testing.T) {
 	}{
 		{"GET", "/api/v3/repos/octo/dotfiles", "", true},
 		{"GET", "/api/v3/user", "", true},
+		{"GET", "/api/v3/", "", true}, // gh auth status
 		// REST pull requests
 		{"POST", "/api/v3/repos/octo/dotfiles/pulls", `{"title":"[agent/alice] Fix","head":"agent/alice/x","base":"main"}`, true},
 		{"POST", "/api/v3/repos/octo/dotfiles/pulls", `{"title":"[agent/alice] Fix","head":"octo:agent/alice/x","base":"main"}`, true},
