@@ -6,10 +6,10 @@
 # permissions and instructions are in apply's settings. Root owns the
 # binary, so kiro-cli can't update itself; a new pin rebuilds the image.
 if want kiro; then
-  kiro_version=3.5.0
+  kiro_version=3.7.1
   case "$(uname -m)" in
-    aarch64) kiro_arch=aarch64 kiro_sum=34444fee032944037282c762df4ff6929a51e827dd72d402cb7a8afbecb33e7f ;;
-    x86_64) kiro_arch=x86_64 kiro_sum=98f016b746b342d8337a0e937cabecc381037e2e920ea0ffaae649e51ef59d4e ;;
+    aarch64) kiro_arch=aarch64 kiro_sum=ac03b6419260aad544503e0b46c63e15ad6c6d9e5bcee816b9ac5f048f8d966c ;;
+    x86_64) kiro_arch=x86_64 kiro_sum=bc0de1f17cfca1c623cfa76967e6b13e4248dc204074bc6b04baba7d05032bd4 ;;
     *) echo "kiro-cli: no build for $(uname -m)" >&2; exit 1 ;;
   esac
   if [ "$(/usr/local/bin/kiro-cli --version 2>/dev/null)" != "kiro-cli $kiro_version" ]; then

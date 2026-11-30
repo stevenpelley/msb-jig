@@ -12,13 +12,23 @@ import (
 	"github.com/stevenpelley/msb-jig/guest"
 )
 
+// Workspace is the folder <cli> <Command> <name> runs the agent in, made
+// at every start, owned by the guest user (agent). Not the home itself:
+// kiro-cli reads ~/.kiro as the user's configuration, and started in the
+// home it asks at every launch whether to trust it as a workspace (it
+// doesn't save trust for the home; kiro-cli 3.7.1).
+const Workspace = "/home/agent/workspace"
+
 // Agent is a coding agent.
 type Agent interface {
 	Name() string
 	// Command is its CLI, on the guest user's login PATH: <cli>
-	// <Command> <name> runs it in the sandbox from the user's home. It
+	// <Command> <name> runs it in the sandbox from Workspace. It
 	// must not be one of the CLI's own commands or the editor's name.
 	Command() string
+	// Args are what <cli> <Command> <name> runs it with when given no
+	// arguments; arguments given replace them.
+	Args() []string
 	// Components are the provision files it adds, by path
 	// (components/NN-<name>.sh, as guest.Provision): run at the image
 	// build and a sandbox's first start, to install it.
@@ -42,6 +52,9 @@ var claudeComponent string
 func (ClaudeCode) Name() string { return "claude-code" }
 
 func (ClaudeCode) Command() string { return "claude" }
+
+// Args: none; its permissions are in its settings.
+func (ClaudeCode) Args() []string { return nil }
 
 func (ClaudeCode) Components() map[string]string {
 	return map[string]string{"components/70-claude.sh": claudeComponent}

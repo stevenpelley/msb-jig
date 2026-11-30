@@ -2,6 +2,7 @@ package jig
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stevenpelley/msb-jig/agent"
@@ -32,9 +33,22 @@ func TestAgentArgv(t *testing.T) {
 	defer func(t0 Track) { track = t0 }(track)
 	track = Track{Name: testName, Agent: agent.ClaudeCode{}}
 	got := agentArgv("box", []string{"--resume", "a b"})
-	want := []string{"msb", "exec", "-t", "-u", "agent", "box", "--", "bash", "-lc", `cd && exec "$0" "$@"`, "claude", "--resume", "a b"}
+	want := []string{"msb", "exec", "-t", "-u", "agent", "box", "--", "bash", "-lc", `cd /home/agent/workspace && exec "$0" "$@"`, "claude", "--resume", "a b"}
 	if !slices.Equal(got, want) {
 		t.Errorf("agentArgv = %q, want %q", got, want)
+	}
+	if !strings.HasPrefix(agent.Workspace, "/home/"+guestUser+"/") {
+		t.Errorf("agent.Workspace %s isn't in the guest user's home", agent.Workspace)
+	}
+	// No arguments: the agent's own.
+	track = Track{Name: testName, Agent: agent.KiroCLI{}}
+	got = agentArgv("box", nil)
+	if want := []string{"kiro-cli", "chat", "--trust-all-tools"}; !slices.Equal(got[len(got)-3:], want) {
+		t.Errorf("agentArgv without args = %q", got)
+	}
+	got = agentArgv("box", []string{"login"})
+	if got[len(got)-2] != "kiro-cli" || got[len(got)-1] != "login" {
+		t.Errorf("agentArgv login = %q", got)
 	}
 }
 
