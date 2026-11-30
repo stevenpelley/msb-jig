@@ -27,7 +27,7 @@ func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func
 		return "", nil, err
 	}
 	if len(ps) == 0 {
-		log.Warn("no broker provider configured (mono-jig login): the broker answers 404")
+		log.Warn("no broker provider configured (" + cli() + " login): the broker answers 404")
 	}
 	if c.proxy {
 		// The CA constrained to the real hosts too.

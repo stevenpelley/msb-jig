@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# provision.sh: install everything the mono-jig sandbox needs.
+# provision.sh: install everything the sandbox needs.
 #
 # It sources lib.sh (the settings below, and helpers), then each file in
 # components/, in name order; each runs only if PROVISION_COMPONENTS names

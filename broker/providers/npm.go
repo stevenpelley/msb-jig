@@ -68,7 +68,7 @@ func (n NPM) Handlers(_ context.Context, b *Builder) (map[string]http.Handler, e
 }
 
 // NPMRCFile is the guest's global npmrc in server mode.
-const NPMRCFile = "/etc/mono-jig/npmrc"
+const NPMRCFile = "/etc/msb-jig/npmrc"
 
 // Guest: in server mode, npm's default registry in the environment and
 // the scopes' in a global npmrc (pnpm's use of it is unverified); in
@@ -82,7 +82,7 @@ func (n NPM) Guest(proxy bool) guest.Config {
 	if proxy {
 		return c
 	}
-	const marker = "# mono-jig: npm registries through the broker (rewritten at every start)"
+	const marker = "# msb-jig: npm registries through the broker (rewritten at every start)"
 	rc := marker + "\n"
 	c.Env = map[string]string{}
 	for _, r := range n.Registries {

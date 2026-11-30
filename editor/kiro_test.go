@@ -12,7 +12,7 @@ import (
 // lines stay.
 func TestFlattenSSHConfig(t *testing.T) {
 	root := t.TempDir()
-	for name, block := range map[string]string{"b": "Host mono-jig-b\n  User u\n", "a": "Host mono-jig-a\n  User u"} {
+	for name, block := range map[string]string{"b": "Host jig-b\n  User u\n", "a": "Host jig-a\n  User u"} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +31,7 @@ func TestFlattenSSHConfig(t *testing.T) {
 	if strings.Contains(got, "Include") {
 		t.Errorf("Include left:\n%s", got)
 	}
-	a, b := strings.Index(got, "Host mono-jig-a\n  User u\n"), strings.Index(got, "Host mono-jig-b")
+	a, b := strings.Index(got, "Host jig-a\n  User u\n"), strings.Index(got, "Host jig-b")
 	if !strings.HasPrefix(got, "# top\n") || a < 0 || b < a {
 		t.Errorf("flattened:\n%s", got)
 	}
@@ -76,7 +76,7 @@ func TestKiroConfigure(t *testing.T) {
 
 // The authority kiro-remote builds for a configured host (Kiro 1.5.11).
 func TestKiroAuthority(t *testing.T) {
-	if got := KiroAuthority("mono-jig-work"); got != "kiro-ssh+config-6d6f6e6f2d6a69672d776f726b" {
+	if got := KiroAuthority("jig-work"); got != "kiro-ssh+config-6a69672d776f726b" {
 		t.Errorf("got %s", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestKiroConfigureSkipsItsOwnCopy(t *testing.T) {
 	}
 	k := Kiro{}
 	for _, cmd := range []string{"old", "new"} {
-		block := "Host mono-jig-work\n  ProxyCommand " + cmd + "\n"
+		block := "Host jig-work\n  ProxyCommand " + cmd + "\n"
 		if err := os.WriteFile(filepath.Join(root, "work", "ssh_config"), []byte(block), 0o600); err != nil {
 			t.Fatal(err)
 		}

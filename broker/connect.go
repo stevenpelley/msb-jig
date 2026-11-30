@@ -99,7 +99,7 @@ func (p *Proxy) handle(c net.Conn) {
 		return
 	}
 	if !p.authorized(req.Header.Get("Proxy-Authorization")) {
-		p.answer(c, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"mono-jig\"\r\n", "proxy", "target", target)
+		p.answer(c, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"msb-jig\"\r\n", "proxy", "target", target)
 		return
 	}
 	if _, _, err := net.SplitHostPort(target); err != nil {
@@ -145,7 +145,7 @@ func (p *Proxy) handle(c net.Conn) {
 		}
 		if p.brokered[strings.ToLower(host)] {
 			p.logf("refuse", target, "http", host, "reason", "a brokered host over plain HTTP")
-			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nmono-jig broker: "+host+" is brokered; use https\n")
+			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nmsb-jig broker: "+host+" is brokered; use https\n")
 			c.Close()
 			return
 		}

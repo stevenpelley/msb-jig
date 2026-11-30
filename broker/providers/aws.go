@@ -25,7 +25,7 @@ var AWSAPIHost = func() string {
 }()
 
 // MCPCLIDir is where mcpcli goes in the guest.
-const MCPCLIDir = "/usr/local/lib/mono-jig/mcpcli"
+const MCPCLIDir = "/usr/local/lib/msb-jig/mcpcli"
 
 // AWS: the AWS MCP Server, through AWS's stdio proxy on the Mac: under
 // AWSHost in server mode, and in proxy mode under the server's own host,

@@ -5,7 +5,7 @@ import (
 	"github.com/stevenpelley/msb-jig/broker/gitproto"
 )
 
-// Config is what the provider needs from mono-jig login.
+// Config is what the provider needs from the CLI's login.
 type Config struct {
 	User  string       // the GitHub user the agent acts for
 	Token broker.Token // the user's token (gh's login, or the Keychain)

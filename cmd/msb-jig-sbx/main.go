@@ -1,4 +1,4 @@
-// Command mono-jig-sbx serves the broker's code-host providers to a
+// Command msb-jig-sbx serves the broker's code-host providers to a
 // Docker sbx sandbox: plain HTTP on the Mac's loopback, one port per
 // provider, which the sandbox reaches at host.docker.internal:<port>
 // through sbx's own proxy. sbx has no private channel from the sandbox to
@@ -6,7 +6,7 @@
 // the provider's credential). The providers and their rules are the same
 // as under microsandbox (broker/providers).
 //
-//	mono-jig-sbx -session-token-file <f> -gitlab-user <u> [-gitlab-listen 127.0.0.1:18443] \
+//	msb-jig-sbx -session-token-file <f> -gitlab-user <u> [-gitlab-listen 127.0.0.1:18443] \
 //	    [-github-user <u> -github-listen 127.0.0.1:18444]
 package main
 
@@ -32,7 +32,7 @@ import (
 )
 
 func fail(f string, a ...any) {
-	fmt.Fprintf(os.Stderr, "mono-jig-sbx: "+f+"\n", a...)
+	fmt.Fprintf(os.Stderr, "msb-jig-sbx: "+f+"\n", a...)
 	os.Exit(1)
 }
 

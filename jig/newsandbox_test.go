@@ -46,7 +46,7 @@ func withTrack(t *testing.T, exists bool) {
 	t.Helper()
 	old := track
 	t.Cleanup(func() { track = old })
-	track = Personal().withDefaults()
+	track = testTrack().withDefaults()
 	track.Backend = existsBackend{exists: exists}
 	t.Setenv("JIG_STATE", t.TempDir())
 	t.Setenv("JIG_IMAGE", "")
@@ -68,16 +68,16 @@ func TestNewSandboxImageBuilds(t *testing.T) {
 	SaveSettings(s)
 
 	newSandboxImage("s")
-	if got := os.Getenv("JIG_IMAGE"); got != "localhost/mono-jig:abcdef012345" {
+	if got := os.Getenv("JIG_IMAGE"); got != "localhost/testjig:abcdef012345" {
 		t.Errorf("JIG_IMAGE %q", got)
 	}
 	c := calls()
 	if !strings.Contains(c, "-t "+baseTag()) || !strings.Contains(c, "docker buildx bake -f ") ||
 		!strings.Contains(c, "--allow=fs.read="+filepath.Dir(df)+" user") ||
-		!strings.Contains(c, "docker tag localhost/mono-jig-build:") || !strings.Contains(c, " localhost/mono-jig:abcdef012345\n") {
+		!strings.Contains(c, "docker tag localhost/testjig-build:") || !strings.Contains(c, " localhost/testjig:abcdef012345\n") {
 		t.Errorf("calls:\n%s", c)
 	}
-	if LoadSettings().Image != "localhost/mono-jig:abcdef012345" {
+	if LoadSettings().Image != "localhost/testjig:abcdef012345" {
 		t.Error("not recorded")
 	}
 }

@@ -43,7 +43,7 @@ const InternalSuffix = ".broker.internal"
 // Provider is one service the broker can serve.
 type Provider interface {
 	// Name is its allowlist group (whose hosts leave the allowlist while
-	// the broker serves it) and its mono-jig login name.
+	// the broker serves it) and its name to the CLI's login command.
 	Name() string
 	// Hosts are the names it's served under: in server mode under
 	// InternalSuffix; in proxy mode its real hosts, which the broker
@@ -63,7 +63,12 @@ type Provider interface {
 type Config struct {
 	Providers []Provider // those that are on
 
-	// Overrides for tests and mono-jig-sbx; empty means the default.
+	// Login is the command that logs in to a provider, which the
+	// provider's name follows, for the message when a credential is
+	// missing ("<cli> login"). Empty: the message names no command.
+	Login string
+
+	// Overrides for tests and cmd/msb-jig-sbx; empty means the default.
 	Public func(host string) *url.URL // how the sandbox reaches host: https://<host>
 	Client *http.Client               // the upstreams': broker.NewUpstreamClient()
 
@@ -172,7 +177,7 @@ func Build(ctx context.Context, c Config, state string, log *slog.Logger) (map[s
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	b := &Builder{Proxy: c.Proxy, State: state, Log: log, public: c.Public, client: c.Client}
+	b := &Builder{Proxy: c.Proxy, State: state, Log: log, login: c.Login, public: c.Public, client: c.Client}
 	if b.client == nil {
 		b.client = broker.NewUpstreamClient()
 	}
@@ -200,16 +205,21 @@ type Builder struct {
 	Proxy  bool
 	State  string // where a provider's files go
 	Log    *slog.Logger
+	login  string
 	public func(host string) *url.URL
 	client *http.Client
 }
 
 // Upstreams are a provider's: reached by the sandbox at host (in server
-// mode), with a missing credential sending the user to mono-jig login
+// mode), with a missing credential sending the user to Config.Login
 // <login>. In proxy mode the sandbox reaches each upstream at its own URL:
 // no Public, so no Location rewrite.
 func (b *Builder) Upstreams(host, login string) broker.Upstreams {
-	u := broker.Upstreams{Client: b.client, NoCredential: "no credential: run mono-jig login " + login}
+	msg := "no credential: log in to " + login + " on the host"
+	if b.login != "" {
+		msg = "no credential: run " + b.login + " " + login
+	}
+	u := broker.Upstreams{Client: b.client, NoCredential: msg}
 	if !b.Proxy {
 		u.Public = b.public(host)
 	}

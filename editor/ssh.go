@@ -43,14 +43,12 @@ func PathsFor(sandboxState string) SSHPaths {
 	}
 }
 
-// HostAlias is the SSH host name the editor opens: ssh-remote+<alias>.
-func HostAlias(sandbox string) string { return "mono-jig-" + sandbox }
-
 // GenerateKeys creates the client keypair and the host keypair for a
 // sandbox, unless they already exist. The host's public key is pinned in
-// known_hosts under the host alias, so the editor's fingerprint check passes
-// without a trust-on-first-use prompt.
-func GenerateKeys(p SSHPaths, sandbox string) error {
+// known_hosts under alias, the SSH host name the editor opens
+// (ssh-remote+<alias>), so the editor's fingerprint check passes without
+// a trust-on-first-use prompt.
+func GenerateKeys(p SSHPaths, alias string) error {
 	for _, d := range []string{p.Dir, p.SandboxDir} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
@@ -65,7 +63,7 @@ func GenerateKeys(p SSHPaths, sandbox string) error {
 		return err
 	}
 
-	clientPub, err := writeKey(p.ClientKey, "mono-jig-client-"+sandbox)
+	clientPub, err := writeKey(p.ClientKey, alias+"-client")
 	if err != nil {
 		return err
 	}
@@ -76,11 +74,11 @@ func GenerateKeys(p SSHPaths, sandbox string) error {
 		return err
 	}
 
-	hostPub, err := writeKey(p.HostKeyPriv, "mono-jig-host-"+sandbox)
+	hostPub, err := writeKey(p.HostKeyPriv, alias+"-host")
 	if err != nil {
 		return err
 	}
-	line := HostAlias(sandbox) + " " + string(ssh.MarshalAuthorizedKey(hostPub))
+	line := alias + " " + string(ssh.MarshalAuthorizedKey(hostPub))
 	return os.WriteFile(p.KnownHosts, []byte(line), 0o600)
 }
 
@@ -109,7 +107,7 @@ type HostEntry struct {
 	Paths        SSHPaths
 }
 
-var configTmpl = template.Must(template.New("cfg").Parse(`# Written by mono-jig. Don't edit: regenerated on every open.
+var configTmpl = template.Must(template.New("cfg").Parse(`# Written by msb-jig. Don't edit: regenerated on every open.
 # Read by VS Code through remote.SSH.configFile; ~/.ssh/config is untouched.
 Host {{.Alias}}
   User {{.User}}

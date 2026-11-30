@@ -92,7 +92,7 @@ func (Microsandbox) Open(ctx context.Context, s Spec) (Guest, bool, error) {
 			DisableStrict: true,
 		}),
 		m.WithEnv(s.Env),
-		// Debug: the only level that records denied names (mono-jig's denials.go).
+		// Debug: the only level that records denied names (jig/denials.go).
 		m.WithLogLevel(m.LogLevelDebug),
 		m.WithMounts(msbMounts(s)),
 	)...)

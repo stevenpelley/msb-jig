@@ -11,16 +11,16 @@ import (
 // Claude's command-line side (ProviderCLI): the Anthropic provider, for
 // Claude Code. Its token is in the Keychain only.
 
-const keychainClaude = "mono-jig-claude"
+func keychainClaude() string { return KeychainItem("claude") }
 
 var Claude = ProviderCLI{
 	Name:  "claude",
-	Usage: "login claude            store a token from claude setup-token\n", Keychain: keychainClaude, Login: loginClaude,
+	Usage: "login claude            store a token from claude setup-token\n", Keychain: "claude", Login: loginClaude,
 	Status: func(Settings) string {
-		if KeychainHas(keychainClaude) {
-			return "token in the Keychain (" + keychainClaude + ")"
+		if KeychainHas(keychainClaude()) {
+			return "token in the Keychain (" + keychainClaude() + ")"
 		}
-		return "not logged in (mono-jig login claude): the agent signs in inside the sandbox"
+		return "not logged in (" + cli() + " login claude): the agent signs in inside the sandbox"
 	},
 	Forgotten: func(Settings) string {
 		return "token removed from the Keychain; revoke it at claude.ai, Settings, Claude Code, if you're done with it"
@@ -32,8 +32,8 @@ var Claude = ProviderCLI{
 // JIG_CLAUDE_TOKEN_COMMAND overrides (empty: off).
 func claudeBroker(Settings) providers.Provider {
 	cmd, set := os.LookupEnv("JIG_CLAUDE_TOKEN_COMMAND")
-	if !set && KeychainHas(keychainClaude) {
-		cmd = KeychainCommand(keychainClaude)
+	if !set && KeychainHas(keychainClaude()) {
+		cmd = KeychainCommand(keychainClaude())
 	}
 	if cmd == "" {
 		return nil
@@ -52,6 +52,6 @@ func loginClaude(args []string) {
 	if !strings.HasPrefix(tok, "sk-ant-") {
 		fail("that isn't a Claude token (sk-ant-…)")
 	}
-	KeychainStore(keychainClaude, "mono-jig", tok)
-	fmt.Println("claude: token stored in the Keychain as", keychainClaude)
+	KeychainStore(keychainClaude(), cli(), tok)
+	fmt.Println("claude: token stored in the Keychain as", keychainClaude())
 }

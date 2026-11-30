@@ -1,7 +1,7 @@
 // Package jig is the harness CLI, as a library: a track (Track: its
 // providers, agent, editor, VM runtime and base image) calls Main from its
-// own command, as the personal track's mono-jig does with Personal
-// (docs/library-split.md).
+// own command (named by Track.Name), as the personal track's does with
+// Personal (docs/library-split.md).
 // A sandbox is a microsandbox VM owned by a supervisor process that also
 // serves the broker (docs/microsandbox.md); the commands taking a <name>
 // manage one. The commands are a supplement to msb, not a replacement:
@@ -36,8 +36,8 @@ func providerUsage() string {
 }
 
 func usage() {
-	ag, ed := agentCmd(), track.Editor.Name()
-	fmt.Fprintln(os.Stderr, `usage: mono-jig <command> ...
+	ag, ed, c := agentCmd(), track.Editor.Name(), cli()
+	fmt.Fprintln(os.Stderr, `usage: `+c+` <command> ...
 
 Sandboxes. Make one with create; the commands that use it start it if
 it's stopped. Where msb has a command of the same name, ours does the
@@ -46,9 +46,9 @@ same, and also runs the sandbox's broker:
                           create the sandbox and start it. -v mounts a Mac folder
                           as msb create -v does, all three parts required: <host>
                           starts with / or ., <guest> is under /mnt. Every sandbox
-                          also has ~/.mono-jig/<name>/share at /mnt/host (and ~/host)
+                          also has ~/.`+c+`/<name>/share at /mnt/host (and ~/host)
   start <name>            start it and its broker, in the background
-                          (log: ~/.mono-jig/<name>/run.log)
+                          (log: ~/.`+c+`/<name>/run.log)
   `+pad(ag+" <name> [arg...]", 24)+`run `+ag+` in the sandbox, from the agent user's home
   `+pad(ed+" <name> [dir]", 24)+`open `+ed+` on the sandbox, on dir (relative to the agent
                           user's home; default the home)
@@ -72,7 +72,7 @@ Setting up:
 When something's wrong:
   denied <name>           hosts the sandbox was refused, most recent first
   allowlist               the hosts a new sandbox may reach (base, JIG_LAYERS,
-                          ~/.mono-jig/allowlist.yaml)
+                          ~/.`+c+`/allowlist.yaml)
 
 Rarely:
   ca [<pem-file>...|--clear]
@@ -80,7 +80,7 @@ Rarely:
                           TLS-inspecting proxy's root; none given: show them
   ssh-config <name>       write and print its OpenSSH Host block, for ssh or
                           another editor (`+ed+` writes it itself)
-  self uninstall [--yes]  remove mono-jig: every sandbox, its state, the Keychain
+  self uninstall [--yes]  remove `+c+`: every sandbox, its state, the Keychain
                           items and this command
 
 Environment, read by create:
@@ -97,9 +97,9 @@ Everything else is msb's (microsandbox):
   msb inspect <name>      one sandbox's configuration and status
   msb logs <name>         its output; msb ps, msb metrics
   msb exec -u agent <name> -- <cmd>, msb cp <src> <name>:<path>
-                          only while it's started (mono-jig start): msb starts a
+                          only while it's started (`+c+` start): msb starts a
                           stopped sandbox without its broker
-Stop and remove sandboxes with mono-jig, not msb stop or msb rm: mono-jig
+Stop and remove sandboxes with `+c+`, not msb stop or msb rm: `+c+`
 also stops the broker and clears the sandbox's state.`)
 	os.Exit(2)
 }
@@ -164,7 +164,7 @@ func Main(t Track) {
 	case "create":
 		name, specs, err := createArgs(args)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "mono-jig create:", err)
+			fmt.Fprintln(os.Stderr, cli()+" create:", err)
 			usage()
 		}
 		create(name, specs)
@@ -257,7 +257,7 @@ func rmArgs(args []string) (name string, force bool, err error) {
 // agentCmd is the command that runs the track's agent CLI.
 func agentCmd() string { return track.Agent.Command() }
 
-// commands are mono-jig's own commands, which the agent's and the
+// commands are the CLI's own commands, which the agent's and the
 // editor's can't be.
 var commands = []string{"create", "start", "ssh", "stop", "rm", "setup", "login", "logout", "build",
 	"denied", "allowlist", "ca", "ssh-config", "self", "editor", "agent", "help"}

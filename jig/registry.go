@@ -8,15 +8,17 @@ import (
 	"github.com/stevenpelley/msb-jig/broker/providers"
 )
 
-// ProviderCLI is a provider's command-line side: mono-jig login and
-// logout, its line in mono-jig login's status, its settings
+// ProviderCLI is a provider's command-line side: <cli> login and
+// logout, its line in login's status, its settings
 // (settings.json, under Name; ProviderSettings, SetProvider) and the
 // broker provider they turn on. The personal track's are GitLab, GitHub,
 // Claude and AWS (login_<name>.go); Track.Providers lists a track's, in
 // the order login all asks.
 type ProviderCLI struct {
-	Name     string // mono-jig login <name>; its key in settings.json
-	Keychain string // its Keychain item, if any: logout and uninstall delete it
+	Name string // <cli> login <name>; its key in settings.json
+	// Keychain names its Keychain item, if any, KeychainItem(Keychain):
+	// logout and uninstall delete it.
+	Keychain string
 	Login    func(args []string)
 	// Usage is its lines in the usage message: "login <name> [args]",
 	// then what it does, the next lines indented by 24 spaces. Empty: "login
@@ -53,10 +55,10 @@ func cliProviderNames() string {
 	return strings.Join(names, ", ")
 }
 
-// brokerConfig is the providers mono-jig login recorded, under the JIG_*
+// brokerConfig is the providers login recorded, under the JIG_*
 // variables.
 func brokerConfig() providers.Config {
-	var b providers.Config
+	b := providers.Config{Login: cli() + " login"}
 	s := LoadSettings()
 	for _, p := range cliProviders() {
 		if bp := p.Broker(s); bp != nil {
@@ -85,7 +87,7 @@ func login(args []string) {
 		}
 		p.Login(args[1:])
 	}
-	fmt.Println("sandboxes pick this up when they next start (mono-jig stop, then start)")
+	fmt.Println("sandboxes pick this up when they next start (" + cli() + " stop, then start)")
 }
 
 // loginAll asks about each provider in turn and logs in to those you
@@ -103,7 +105,7 @@ func loginStatus() {
 	for _, p := range cliProviders() {
 		st := p.Status(s)
 		if st == "" {
-			st = "not logged in (mono-jig login " + p.Name + ")"
+			st = "not logged in (" + cli() + " login " + p.Name + ")"
 		}
 		fmt.Printf("%-7s %s\n", p.Name, st)
 	}
@@ -128,7 +130,7 @@ func logout(args []string) {
 		fmt.Printf("%s: %s\n", p.Name, p.Forgotten(s))
 		s.SetProvider(p.Name, nil)
 		if p.Keychain != "" {
-			KeychainDelete(p.Keychain)
+			KeychainDelete(KeychainItem(p.Keychain))
 		}
 	}
 	SaveSettings(s)
@@ -140,7 +142,7 @@ func keychainItems() []string {
 	var out []string
 	for _, p := range cliProviders() {
 		if p.Keychain != "" {
-			out = append(out, p.Keychain)
+			out = append(out, KeychainItem(p.Keychain))
 		}
 	}
 	return out

@@ -1,10 +1,10 @@
 # A transparent broker for code forges
 
 Status (2026-11-24): a design, from reading microsandbox 0.7.16's source
-and docs (the version `mono-jig` uses) and sbx v0.54.0's help text. The
+and docs (the version the CLI uses) and sbx v0.54.0's help text. The
 microsandbox hook was tested on the user's Mac with a toy proxy on
 2026-11-24 (see "What we checked"). Proxy mode is built, beside server
-mode, as `mono-jig up|open <name> --broker proxy` (2026-11-24; see
+mode, as `<cli> up|open <name> --broker proxy` (2026-11-24; see
 "Proxy mode as built"); since 2026-11-25 it serves AWS at its own host
 too, with no vsock route ("AWS at its own host"). Letting the broker decide all egress, with
 microsandbox allowing everything but a few fixed rules, was investigated
@@ -65,7 +65,7 @@ Read in `crates/network/lib` and `docs/` at v0.7.16.
 | What the proxy receives | `CONNECT <ip>:<port>`, the address microsandbox resolved and checked, never a name. Then the guest's bytes. Without interception, that's the guest's own ClientHello, SNI included. | `docs/networking/outbound-proxy.mdx` |
 | Not proxied | DNS (microsandbox's forwarder answers it) and `host.microsandbox.internal`. HTTP CONNECT blocks non-DNS UDP, so QUIC falls back to TCP. | the same |
 | SNI and DNS binding | A domain rule matches only if this sandbox resolved that name to that IP. A forged SNI to another IP fails. Intercepted HTTP must also have `Host` or `:authority` equal to the SNI. | `docs/security/network.mdx` ("SNI spoofing") |
-| Strict mode | With strict on, TLS allowed by a hostname rule is denied unless microsandbox intercepts it (`strict_hostname_allow_is_opaque`). That's why `mono-jig` runs with strict off and without interception (`microsandbox.md`). | `engine/tcp/proxy.rs` |
+| Strict mode | With strict on, TLS allowed by a hostname rule is denied unless microsandbox intercepts it (`strict_hostname_allow_is_opaque`). That's why the CLI runs with strict off and without interception (`microsandbox.md`). | `engine/tcp/proxy.rs` |
 | TLS interception | Its own CA, or one you give it (`TLSConfig.CACert`, `CAKey`), which microsandbox adds to the guest's trust store. Bypass patterns. Upstream verification against the Mac's roots, plus `ScopedUpstreamCACerts`: a CA trusted only for matching hosts. | `docs/networking/tls.mdx`, Go SDK `options.go` `TLSConfig` |
 | Secret placeholders | The guest holds `$MSB_<VAR>`, and the real value replaces it on the way out to allowed hosts, gated on SNI, the DNS binding and Host. They can't express a rule per operation. | `docs/security/secrets.mdx` |
 | Host sockets | A vsock port that leads to a Unix socket on the Mac. The guest has to speak `AF_VSOCK` itself, hence our socat bridge today. | `docs/networking/host-sockets.mdx` |
@@ -211,7 +211,7 @@ proxy, and which ALPN microsandbox offers upstream.
   for the forges;
 - git `insteadOf`, `GH_HOST`/`GITLAB_HOST`, and the MCP URL pointing at the
   broker;
-- the session token in `mono-jig-sbx`;
+- the session token in `msb-jig-sbx`;
 - rewriting `Location` headers and LFS `href`s to the broker's host
   (stripping the LFS `header` stays);
 - T3 in `enforcement.md`, a token the agent pastes in: it gets stripped
@@ -293,7 +293,7 @@ How that could play out:
   it.
 
 Either way, there's one broker for every sandbox, with no way to tell
-them apart, and with sandbox-scoped policy left to sbx. Keep `mono-jig-sbx`
+them apart, and with sandbox-scoped policy left to sbx. Keep `msb-jig-sbx`
 as it is unless the experiment below comes out cleanly.
 
 ## Declarative rules
@@ -372,9 +372,9 @@ The YAML is a second way to write a table, not a second engine.
 
 Keep the broker as a server (today's mode) and add the CONNECT proxy as a
 second mode, one per sandbox. The choice is a flag at create:
-`mono-jig up --broker=server|proxy`, default `server`. microsandbox fixes
+`<cli> up --broker=server|proxy`, default `server`. microsandbox fixes
 the network settings at create anyway (`msb modify` can't change them in
-0.7.16). Server mode stays because `mono-jig-sbx` needs it, and nothing it
+0.7.16). Server mode stays because `msb-jig-sbx` needs it, and nothing it
 uses changes. The route tables and checks are shared: proxy mode is a new
 front end and new host names, not a second broker.
 
@@ -387,7 +387,7 @@ broker.
 | Front end | `broker.ServeTLS` on `<state>/broker.sock` (`broker/listen.go`) | New `broker/connect.go`:<br>• the Basic password;<br>• the SNI peek;<br>• terminate brokered names, splice the rest;<br>• no SNI: refuse;<br>• plain HTTP: refuse brokered names by `Host`, splice the rest.<br>Terminated connections feed one `http.Server` (with `broker.Server`) through a channel listener, not one server per connection as in the toy. | ~250 lines + tests |
 | Host names | `*.broker.internal` (`providers.go`: `GitLabHost`, …; `serve()` derives the provider's name from the suffix) | Real names, through an alias map in front of the same providers (below) | ~80 lines + tests |
 | CA | name-constrained to `.broker.internal` (`ca.go`; `TLSConfig(hosts)`) | Constrained to the brokered real names | ~30 lines |
-| Supervisor (`cmd/mono-jig/supervisor.go`) | vsock route to `broker.sock` (`WithVsock`, port `brokerPort`); the allowlist drops brokered hosts | Listen on `127.0.0.1:0`; `WithProxy(HTTPConnectProxy(addr).Credentials("jig", SecretSourceEnv(...)))` with a random password set in the supervisor's environment; brokered hosts *allowed* in microsandbox's policy | ~80 lines |
+| Supervisor (`cmd/<cli>/supervisor.go`) | vsock route to `broker.sock` (`WithVsock`, port `brokerPort`); the allowlist drops brokered hosts | Listen on `127.0.0.1:0`; `WithProxy(HTTPConnectProxy(addr).Credentials("jig", SecretSourceEnv(...)))` with a random password set in the supervisor's environment; brokered hosts *allowed* in microsandbox's policy | ~80 lines |
 | Guest (`guest/provision.sh broker-env`, written from `supervisor.go`'s `export BROKER_…` lines) | `/etc/hosts`, socat, `insteadOf`, `GITLAB_HOST`, `ANTHROPIC_BASE_URL` | `BROKER_MODE=proxy`: skip those and set placeholder `GH_TOKEN` and `GITLAB_TOKEN`; GitLab's MCP URL becomes `https://gitlab.com/api/v4/mcp`; update the agent's instructions (`~/.claude/CLAUDE.md`) | ~50 lines of shell |
 | AWS MCP | `aws.broker.internal` over vsock | Unchanged. It's the broker's own service with no real host, so proxy mode keeps the vsock route, `/etc/hosts` and socat for it alone | 0 |
 
@@ -445,7 +445,7 @@ broker.
 
 ## Proxy mode as built (2026-11-24)
 
-`mono-jig up|open <name> --broker proxy` makes a proxy-mode sandbox;
+`<cli> up|open <name> --broker proxy` makes a proxy-mode sandbox;
 without the flag it's server mode, as before. The mode is saved in
 `<state>/broker-mode` and fixed at create: `up --broker server` on a
 proxy-mode sandbox fails and says to `rm` first. `rm` also deletes the
@@ -459,7 +459,7 @@ what its mode needs.
 | Location | `broker/upstream.go` | `Upstreams.Public` is nil in proxy mode, so `Location` and `Link` aren't rewritten. GitLab's LFS `href` rewrite is skipped too; the `header` is still removed |
 | Anonymous reads | `github/routes.go`, `gitlab/routes.go` | In proxy mode only, the last route (of `github.com`'s table, for GitHub) forwards a GET or HEAD that no earlier route matched to the provider without the credential (`anonymous.read`). Unmatched writes are still denied |
 | CA | `broker/ca.go` | `NewCA`/`LoadOrCreateCA` take extra permitted domains. A kept CA must cover them, or the supervisor stops and says to `rm` |
-| Supervisor | `jig/supervisor.go` (`cmd/mono-jig/` until 2026-11-24), `brokerhost.go`, `brokermode.go` | Listens on `127.0.0.1` on a port chosen at create and saved in `<state>/proxy-port`, since microsandbox keeps the proxy address with the sandbox. Makes a new password on every start and sets it in its own environment (`JIG_PROXY_PASSWORD`). The allowlist keeps the forge groups and adds the brokered hosts on 443; only AWS's group is dropped (`providers.SelfServed`). Since 2026-11-25 no vsock route, socat bridge or `/etc/hosts` names (below) |
+| Supervisor | `jig/supervisor.go` (`cmd/<cli>/` until 2026-11-24), `brokerhost.go`, `brokermode.go` | Listens on `127.0.0.1` on a port chosen at create and saved in `<state>/proxy-port`, since microsandbox keeps the proxy address with the sandbox. Makes a new password on every start and sets it in its own environment (`JIG_PROXY_PASSWORD`). The allowlist keeps the forge groups and adds the brokered hosts on 443; only AWS's group is dropped (`providers.SelfServed`). Since 2026-11-25 no vsock route, socat bridge or `/etc/hosts` names (below) |
 | Guest | each provider's `Guest(proxy)` in `broker/providers`, and the agent's in `agent.ClaudeCode` (until 2026-11-24 `guest/provision.sh` with `BROKER_MODE=proxy`) | No `insteadOf`, `GH_HOST` or `ANTHROPIC_BASE_URL`. `GH_TOKEN`, `GITLAB_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are placeholders. `GITLAB_HOST` is the real host. glab's config names it |
 
 Until 2026-11-25 the vsock route, `broker.sock`, socat and the
@@ -493,7 +493,7 @@ removed afterwards.
 | `https://proxy.golang.org/` | 200, spliced |
 | `openssl s_client -noservername` to the IP `github.com` resolved to | Refused by the broker ("no server name") |
 | `http://github.com/` | 403 from microsandbox's policy (`network_policy_denied`): port 80 isn't allowed, so it never reached the broker |
-| Certificate the guest sees for `github.com` | Issued by `mono-jig broker CA (<name>)`; curl, git, OpenSSL, Go (`gh`, `glab`) and Node accepted it under the name constraint |
+| Certificate the guest sees for `github.com` | Issued by `msb-jig broker CA (<name>)`; curl, git, OpenSSL, Go (`gh`, `glab`) and Node accepted it under the name constraint |
 | `down`, then `up` without the flag | Same port, new password, `gh` and `glab` work again |
 | `up --broker server` on the proxy-mode sandbox | Refused, with the `rm` hint |
 
@@ -549,11 +549,11 @@ sandbox on the Mac on 2026-11-27 (below).
 ### End to end with every provider (2026-11-27)
 
 On the user's Mac, with microsandbox 0.8.2 and msb-jig `c5ad4cb`
-(mono-jig pinned to it):
+(the personal track pinned to it):
 - a new proxy-mode sandbox (the default), from an image built on the Mac
   with Docker (cached from an earlier run): `up` took 7s, of which the
   first start's `ca broker apply` took 2.6s;
-- the user's GitHub, GitLab, Claude and AWS logins (`mono-jig login all`).
+- the user's GitHub, GitLab, Claude and AWS logins (`<cli> login all`).
 
 The user's own check script ran these, and all passed. Only reads and
 one refused write were sent.
@@ -567,10 +567,10 @@ one refused write were sent.
 | `glab api user`, `git ls-remote` from GitLab | The user's login; the credential injected |
 | `MCP_GATEWAY_URL` | `https://aws-mcp.us-east-1.api.aws/mcp`, AWS's own URL |
 | `aws-mcp.us-east-1.api.aws`: certificate, `mcpcli tools` | Issued by the broker's CA; the `aws___` tools listed |
-| `curl https://sts.amazonaws.com/` | Refused (`mono-jig denied` lists it) |
+| `curl https://sts.amazonaws.com/` | Refused (`<cli> denied` lists it) |
 | `claude -p` with the broker's token | Answered |
 
-`mono-jig denied` also listed `http-intake.logs.us5.datadoghq.com`,
+`<cli> denied` also listed `http-intake.logs.us5.datadoghq.com`,
 Claude Code's telemetry (Datadog), refused because it's on no allow list.
 Since then `agent.ClaudeCode` sets
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` in every guest (no
@@ -678,7 +678,7 @@ rules rest on microsandbox behavior that the docs don't state (the host
 alias skipping the proxy, port 853), seen at one version; an upgrade
 could change it quietly.
 
-What it buys is changing the list without `mono-jig rm`, and better
+What it buys is changing the list without `<cli> rm`, and better
 denial logs. So it's worth building only if recreating a sandbox for a
 new host is a real cost in practice. If it is:
 - keep the decision small and in one package, shared by the resolver
@@ -730,4 +730,4 @@ new host is a real cost in practice. If it is:
 - sbx v0.54.0: `sbx settings ls`, `sbx policy --help`,
   `sbx policy allow network --help`, `sbx secret --help`.
 - This repository: `docs/microsandbox.md` (strict mode, the vsock route),
-  `docs/design.md` ("On sbx", the broker), `cmd/mono-jig-sbx/main.go`.
+  `docs/design.md` ("On sbx", the broker), `cmd/msb-jig-sbx/main.go`.

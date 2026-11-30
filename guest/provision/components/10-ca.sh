@@ -4,7 +4,7 @@
 # No jq here: a first start from a plain image has none yet. Without
 # ca-certificates (the same), base's install trusts them.
 if want ca; then
-  dir=/usr/local/share/ca-certificates/mono-jig-extra
+  dir=/usr/local/share/ca-certificates/msb-jig-extra
   rm -rf "$dir"
   if [[ -s $GUEST_CA ]]; then
     install -d -m 0755 "$dir"

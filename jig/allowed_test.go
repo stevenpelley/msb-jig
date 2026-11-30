@@ -14,7 +14,7 @@ func TestAllowedAWS(t *testing.T) {
 	t.Setenv("JIG_STATE", t.TempDir())
 	t.Setenv("JIG_LAYERS", "")
 	defer func(old Track) { track = old }(track)
-	track = Personal().withDefaults()
+	track = testTrack().withDefaults()
 	has := func(es []allowlist.Entry, s string) bool {
 		return slices.ContainsFunc(es, func(e allowlist.Entry) bool { return e.String() == s })
 	}

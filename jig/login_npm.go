@@ -13,15 +13,15 @@ import (
 // session tokens that last two hours, so the user makes a granular
 // read-only one. A track adds registries with its own Broker.
 
-const keychainNPM = "mono-jig-npm"
+func keychainNPM() string { return KeychainItem("npm") }
 
 var NPM = ProviderCLI{
 	Name:     "npm",
 	Usage:    "login npm               store a read-only npm token (a granular access token)\n",
-	Keychain: keychainNPM, Login: loginNPM,
+	Keychain: "npm", Login: loginNPM,
 	Status: func(Settings) string {
-		if KeychainHas(keychainNPM) {
-			return "token in the Keychain (" + keychainNPM + "), read-only through the broker"
+		if KeychainHas(keychainNPM()) {
+			return "token in the Keychain (" + keychainNPM() + "), read-only through the broker"
 		}
 		return ""
 	},
@@ -41,8 +41,8 @@ var NPM = ProviderCLI{
 // JIG_NPM_TOKEN_COMMAND (empty: off); "" if not logged in.
 func NPMTokenCommand() string {
 	cmd, set := os.LookupEnv("JIG_NPM_TOKEN_COMMAND")
-	if !set && KeychainHas(keychainNPM) {
-		cmd = KeychainCommand(keychainNPM)
+	if !set && KeychainHas(keychainNPM()) {
+		cmd = KeychainCommand(keychainNPM())
 	}
 	return cmd
 }
@@ -57,6 +57,6 @@ func loginNPM(args []string) {
 	if !strings.HasPrefix(tok, "npm_") {
 		fail("that isn't an npm token (npm_…)")
 	}
-	KeychainStore(keychainNPM, "mono-jig", tok)
-	fmt.Println("npm: token stored in the Keychain as", keychainNPM)
+	KeychainStore(keychainNPM(), cli(), tok)
+	fmt.Println("npm: token stored in the Keychain as", keychainNPM())
 }

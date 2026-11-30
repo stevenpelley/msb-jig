@@ -123,14 +123,14 @@ func sshConfig(name, state string) string {
 		fail("%v", err)
 	}
 	root := filepath.Dir(state)
-	all := fmt.Sprintf("# Written by mono-jig: every sandbox's Host block.\nInclude %s\n", filepath.Join(root, "*", "ssh_config"))
+	all := fmt.Sprintf("# Written by %s: every sandbox's Host block.\nInclude %s\n", cli(), filepath.Join(root, "*", "ssh_config"))
 	if err := os.WriteFile(filepath.Join(root, "ssh_config"), []byte(all), 0o600); err != nil {
 		fail("%v", err)
 	}
 	return block
 }
 
-func sshHost(name string) string { return "mono-jig-" + name }
+func sshHost(name string) string { return cli() + "-" + name }
 
 // sshHosts are the host names of every sandbox under root.
 func sshHosts(root string) []string {
@@ -153,7 +153,7 @@ func code(name, state string, args []string) {
 	fail("%v", track.Editor.Open(root, editorProfile(root), sshHost(name), guestDir(args)))
 }
 
-// guestDir is the folder mono-jig <editor> opens: an absolute guest path
+// guestDir is the folder <cli> <editor> opens: an absolute guest path
 // as given, anything else under the guest user's home.
 func guestDir(args []string) string {
 	home := "/home/" + guestUser

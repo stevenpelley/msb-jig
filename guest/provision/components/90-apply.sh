@@ -5,7 +5,7 @@ if want apply; then
   log "settings ($GUEST_CONFIG)"
   cfg=$GUEST_CONFIG
   home="$(getent passwd "$SANDBOX_USER" | cut -d: -f6)"
-  state=/var/lib/mono-jig
+  state=/var/lib/msb-jig
   install -d -m 0755 "$state"
 
   # Packages missing from an older image.
@@ -21,14 +21,14 @@ if want apply; then
 
   # The environment: one block, replacing the per-tool ones older
   # provisioning wrote (80-84).
-  for f in /etc/profile.d/8[0-4]-mono-jig-*.sh; do
+  for f in /etc/profile.d/8[0-4]-msb-jig-*.sh; do
     [[ -e $f ]] && client_env "$(basename "$f" .sh)"
   done
   env=()
   while read -r kv; do [[ -n $kv ]] && env+=("$kv"); done \
     < <(jq -r '.env // {} | to_entries[] | "\(.key)=\(.value)"' "$cfg")
-  client_env 80-mono-jig "${env[@]}"
-  echo 'unset GIT_ASKPASS SSH_ASKPASS' >>/etc/profile.d/80-mono-jig.sh
+  client_env 80-msb-jig "${env[@]}"
+  echo 'unset GIT_ASKPASS SSH_ASKPASS' >>/etc/profile.d/80-msb-jig.sh
 
   # git: each key's values replace the guest's. The keys the last apply
   # set (recorded) and gitClear's go first, so a provider no longer served

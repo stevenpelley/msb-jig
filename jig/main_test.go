@@ -13,8 +13,19 @@ import (
 )
 
 // The tests run as the personal track.
+// testName is the test track's Name: its command, state directory,
+// Keychain items, images and SSH hosts.
+const testName = "testjig"
+
+// testTrack is the personal track, named testName.
+func testTrack() Track {
+	t := Personal()
+	t.Name = testName
+	return t
+}
+
 func TestMain(m *testing.M) {
-	track = Personal()
+	track = testTrack()
 	os.Exit(m.Run())
 }
 
@@ -30,7 +41,7 @@ func TestTrackProviders(t *testing.T) {
 	s.SetProvider("gitlab", gitlabSettings{User: "alice", URL: "https://gitlab.com", Token: "glab"})
 	s.SetProvider("aws", awsSettings{Profiles: []string{"p"}})
 	SaveSettings(s)
-	track = Personal()
+	track = testTrack()
 	track.Providers = []ProviderCLI{AWS}
 	b := brokerConfig()
 	if len(b.Providers) != 1 || b.Get("aws") == nil {
@@ -46,7 +57,7 @@ func TestTrackProviders(t *testing.T) {
 // run.
 func TestTrackComponents(t *testing.T) {
 	defer func(old Track) { track = old }(track)
-	track = Personal()
+	track = testTrack()
 	track.Components = map[string]string{
 		"components/20-base.sh":  "# base for another distribution\n",
 		"components/65-tools.sh": "# tools\n",
@@ -66,7 +77,7 @@ func TestTrackComponents(t *testing.T) {
 // come after theirs, under the header.
 func TestTrackGuest(t *testing.T) {
 	defer func(old Track) { track = old }(track)
-	track = Personal()
+	track = testTrack()
 	track.Guest = guest.Config{Env: map[string]string{"GOPROXY": "https://proxy.example.org"},
 		Packages: []string{"make"}, Instructions: []string{"## Work\n"}}
 	g := guestConfig(allOn(false))
@@ -81,7 +92,7 @@ func TestTrackGuest(t *testing.T) {
 
 // Main fills a track's optional fields.
 func TestTrackDefaults(t *testing.T) {
-	tr := Track{Agent: agent.ClaudeCode{}, Editor: editor.VSCode{}, Backend: sandbox.Microsandbox{}}.withDefaults()
+	tr := Track{Name: testName, Agent: agent.ClaudeCode{}, Editor: editor.VSCode{}, Backend: sandbox.Microsandbox{}}.withDefaults()
 	if tr.BaseImage != "ubuntu:26.04" || len(tr.Allowlist) != 1 || tr.Allowlist[0].Name != "base" {
 		t.Errorf("%+v", tr)
 	}

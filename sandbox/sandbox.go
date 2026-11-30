@@ -1,4 +1,4 @@
-// Package sandbox is the VM runtime behind mono-jig: Backend creates,
+// Package sandbox is the VM runtime behind the harness: Backend creates,
 // starts and removes sandboxes, and Guest is a running one, as the
 // supervisor and provisioning use it. Microsandbox is the one built; a
 // track that can't use it supplies another (docs/library-split.md).

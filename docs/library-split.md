@@ -1,4 +1,4 @@
-# Splitting mono-jig into a library and tracks
+# Splitting the harness into a library and tracks
 
 *How the seams were made. To write a track, see `docs/tracks.md`.*
 
@@ -14,14 +14,14 @@ is shared, and modules a track replaces wholesale where it isn't.
 
 - **The broker core is already a library.** The rest isn't: each
   provider, the agent and the editor is named in five to eight places,
-  mostly in `cmd/mono-jig`, `guest/provision.sh` and
+  mostly in `cmd/<cli>`, `guest/provision.sh` and
   `broker/providers/providers.go`.
 - **The one change that collapses most of it:** Go decides what the
   guest needs (environment, files, git settings, the agent's
   instructions); `provision.sh` only applies it. Then each axis has one
   plug-in point.
-- **The library needs its own repo.** The module path is `mono-jig`,
-  inside the personal monorepo, so a work repo can't import it, and work
+- **The library needs its own repo.** The module path was the personal
+  track's name, the personal monorepo, so a work repo can't import it, and work
   names must stay out of this repo. The work track imports the library;
   it doesn't live beside it.
 
@@ -35,7 +35,7 @@ is shared, and modules a track replaces wholesale where it isn't.
   (Datadog's, Wiz's) are new packages on `broker/mcp`, like
   `gitlab/mcp.go`.
 - `allowlist`: layered. A work org layer goes in `JIG_LAYERS`.
-- `mono-jig image build` already takes `-engine podman`.
+- `<cli> image build` already takes `-engine podman`.
 - Credentials come from token commands, so the Keychain, a password
   manager's CLI or an Okta helper all fit.
 
@@ -49,7 +49,7 @@ A provider is named in each of these:
 |---|---|
 *Since step 2 (done 2026-11-24, below) a provider is a file in
 `broker/providers` (`Provider`: hosts per mode, handlers, guest
-settings), a file in `cmd/mono-jig` (`login_<name>.go`: login, status,
+settings), a file in `cmd/<cli>` (`login_<name>.go`: login, status,
 settings, the JIG_* overrides) listed in `registry.go`, an instructions
 section (`guest/instructions/<name>.md`) and an allowlist group. Before,
 it was named in each of these:*
@@ -58,12 +58,12 @@ it was named in each of these:*
 |---|---|
 | `providers.Config` | its fields |
 | `Hosts`, `Brokered`, `Build` | an `if` block each |
-| `cmd/mono-jig/settings.go` | `gitlabSettings`, `githubSettings`, the Keychain names |
+| `cmd/<cli>/settings.go` | `gitlabSettings`, `githubSettings`, the Keychain names |
 | `login.go` | `loginGitLab`, `loginGitHub`, … and the `switch` |
 | `supervisor.go` | `brokerConfig`, `brokerNames` and `hostsLine` |
 | `guestconfig.go` | a function each (`gitlabGuest`, …) |
 | `allowlist/lists/base.yaml` | the provider groups (still) |
-| `cmd/mono-jig-sbx` | a second wiring of the same providers (now builds `providers.GitLab` and `GitHub` values) |
+| `cmd/msb-jig-sbx` | a second wiring of the same providers (now builds `providers.GitLab` and `GitHub` values) |
 
 *Until step 1 (below, done 2026-11-24) the guest's environment was
 written twice, in Go (`clientEnv`) and in bash (`client_env`), and
@@ -149,9 +149,12 @@ to the providers; the agent says only where the file goes.
   was never built. *Since step 6, `sandbox.Backend` (below).*
 - **The agent's namespace.** `broker/policy.go` fixes `agent/<user>/`.
   (The title tag is gone; see [the PR marker](#the-pr-marker).)
-- **The name.** `mono-jig` is in `~/.mono-jig`, the Keychain items, the
-  SSH host prefix, the CA's subject, image tags, `/etc/mono-jig` and the
-  refusal text. One constant lets a work build have its own and coexist.
+- **The name.** The personal track's name was in the state directory,
+  the Keychain items, the SSH host prefix, the CA's subject, image tags,
+  the guest's paths and the refusal text. One setting lets a work build
+  have its own and coexist. Done 2026-11-30: `Track.Name` names the
+  command's own (`~/.<cli>`, `<cli>-<provider>`, `<cli>-<name>`,
+  `localhost/<cli>-base`), and the library's own are `msb-jig`.
 - **AWS sign-in.** `login aws` assumes `aws sso login`; Okta
   (`credential_process` or a SAML helper) signs in differently. The
   broker side doesn't change.
@@ -161,7 +164,7 @@ to the providers; the agent says only where the file goes.
   egress is *unverified*.
 - **The base allowlist.** `base.yaml` turns on sbx's balanced groups;
   work may want a stricter base, replaced rather than extended.
-- **`mono-jig-sbx`**: a second entry point for a backend we left. Drop
+- **`msb-jig-sbx`**: a second entry point for a backend we left. Drop
   it, or build it on the same registry.
 
 ## Proposed structure
@@ -262,7 +265,7 @@ restarted, and restarted with a provider removed) are* unverified.
   JSON merged into what's there; a marker first line marks a file as
   ours), `Packages`, and `Instructions` (Markdown sections, which the
   agent puts in its own file).
-- `cmd/mono-jig/guestconfig.go` builds it: one function per provider
+- `cmd/<cli>/guestconfig.go` builds it: one function per provider
   (`gitlabGuest`, `githubGuest`, `awsGuest`) and one for the agent
   (`claudeCode`). The sandbox's own environment is its `Env`;
   `optionalEnv` and `GitClear` come from the same functions with every
@@ -270,10 +273,10 @@ restarted, and restarted with a provider removed) are* unverified.
 - The supervisor writes it as `/root/guest.json`; `provision.sh`'s
   `apply` component (every start) applies it with `jq`. It replaces
   `broker-env`, `claude-env` and `aws-env`; `broker` now only trusts the
-  broker's CA. One environment file, `/etc/profile.d/80-mono-jig.sh` and
+  broker's CA. One environment file, `/etc/profile.d/80-msb-jig.sh` and
   one `/etc/environment` block, replace the five older ones, which
   `apply` removes. Files it wrote and no longer wants are removed, if
-  still ours (`/var/lib/mono-jig/guest-files` lists them).
+  still ours (`/var/lib/msb-jig/guest-files` lists them).
 - The agent's instructions are templates, `guest/instructions/*.md`,
   rendered in Go. The output is unchanged but for one fix: GitLab's
   host is the configured one, not always gitlab.com (and git's
@@ -283,7 +286,7 @@ restarted, and restarted with a provider removed) are* unverified.
 - Dropped: `BROKER_GITLAB_MCP` (registering GitLab's MCP server with
   Claude Code), which nothing set since the 2026-11-22 decision for glab;
   and `BROKER_SESSION_TOKEN`, the sbx broker's session header, which
-  nothing set either. A guest for `mono-jig-sbx` would need its own
+  nothing set either. A guest for `msb-jig-sbx` would need its own
   `guest.Config`.
 - Edge left: a sandbox provisioned before this whose provider is removed
   at the same restart as the upgrade keeps that provider's glab config,
@@ -301,12 +304,12 @@ sandbox started from it, are* unverified.
   that are on; `Hosts`, `Internal`, `Brokered`, `InternalOnly` and
   `Guest` are computed from them. A work provider is a new type, in the
   work repo once the library has moved (step 7).
-- The guest settings moved from `cmd/mono-jig/guestconfig.go` into each
+- The guest settings moved from `cmd/<cli>/guestconfig.go` into each
   provider's `Guest`; `guestconfig.go` keeps the base environment and the
   agent (`claudeCode`, which looks for the `anthropic` provider).
 - Cleanup no longer enumerates every provider: the supervisor records the
   sandbox environment's names (`<state>/guest-env`) and removes those no
-  longer set; `apply` records git's keys (`/var/lib/mono-jig/guest-git`).
+  longer set; `apply` records git's keys (`/var/lib/msb-jig/guest-git`).
   The names older sandboxes may have are listed once (`legacyEnv`,
   `legacyGitKeys`).
 - `/etc/hosts` maps only the internal names of the providers that are on
@@ -323,21 +326,21 @@ sandbox started from it, are* unverified.
 Mac; an image build and a sandbox behind a TLS-inspecting proxy are*
 unverified.
 
-- `mono-jig ca <pem-file>...` records the files (absolute paths, so a
+- `<cli> ca <pem-file>...` records the files (absolute paths, so a
   rotated file is read again; `--clear` forgets them, no arguments shows
   them). `JIG_EXTRA_CAS` overrides. Each certificate must parse and be a
   CA. On a Mac whose proxy root is in the System keychain, one way to get
   the PEM is `security find-certificate -a -p -c <name>
   /Library/Keychains/System.keychain` (*unverified*).
 - **The image build** copies them into the context (`ca/`), and the
-  Dockerfile puts them in `/usr/local/share/ca-certificates/mono-jig-build/`
+  Dockerfile puts them in `/usr/local/share/ca-certificates/msb-jig-build/`
   before `provision.sh` runs, so its downloads verify; installing
   `ca-certificates` trusts them, and `base` runs `update-ca-certificates`
   again. They're part of the base image's tag, so changing them rebuilds
   it. They stay in that image until the next build.
 - **Every start**: the supervisor writes them to `/root/guest-ca.pem`, and
   `provision.sh`'s new `ca` component, first, splits them into
-  `/usr/local/share/ca-certificates/mono-jig-extra/` (replacing the last
+  `/usr/local/share/ca-certificates/msb-jig-extra/` (replacing the last
   start's) and runs `update-ca-certificates --fresh`. It uses awk, not jq:
   on a first start from a plain image nothing is installed yet. That
   `update-ca-certificates` reads subdirectories is *unverified*.
@@ -370,7 +373,7 @@ unverified.
   records it as before.
 - The supervisor writes the set to `/root/provision/` on every start
   (replacing the last, and removing the old `/root/provision.sh`); the
-  image build copies it to `/opt/mono-jig/provision/`; the sbx stand-in
+  image build copies it to `/opt/msb-jig/provision/`; the sbx stand-in
   `guest/Dockerfile` copies it too.
 - Debian-specific still: `base` (apt, `useradd`), `ca` and `broker`
   (`update-ca-certificates`), `git` (gh and glab from apt), `apply`'s
@@ -394,7 +397,7 @@ code is* unverified.
   did: the `code` binary, `_vscode` and `_vscode-ext`, Remote-SSH.
   `VSCodeSettings` takes the agent's extensions instead of naming Claude
   Code's.
-- `cmd/mono-jig/track.go` picks them (`theAgent`, `theEditor`) until
+- `cmd/<cli>/track.go` picks them (`theAgent`, `theEditor`) until
   step 7's `Track`. The provision set is `guest.Provision()` plus the
   agent's files (`provisionFiles`); the components run at the image build
   and a first start include the agent's.
@@ -420,7 +423,7 @@ through the new code is* unverified.
   outbound proxy.
 - `sandbox.Microsandbox` holds all the SDK code that was in
   `supervisor.go`, `brokermode.go`, `mounts.go`, `lifecycle.go` and
-  `login.go`, with `EgressRules`. `cmd/mono-jig` no longer imports the
+  `login.go`, with `EgressRules`. `cmd/<cli>` no longer imports the
   SDK.
 - The supervisor is three files: `brokerhost.go` (`startBroker`: the
   providers, the socket, the proxy in proxy mode), `spec.go` (the
@@ -435,13 +438,13 @@ through the new code is* unverified.
 ## Step 7 so far
 
 *2026-11-24. Unit tests. Since the same day this is its own repository,
-module `github.com/stevenpelley/msb-jig` (`msb-jig` until it was on GitHub), with the history of `mono-jig/` (and `mcp-restrict/`
-before it) carried over; `cmd/mono-jig` stayed in the personal monorepo,
+module `github.com/stevenpelley/msb-jig` (`msb-jig` until it was on GitHub), with the history of the project's directory in the monorepo (and `mcp-restrict/`
+before it) carried over; `cmd/<cli>` stayed in the personal monorepo,
 which imports this module.*
 
-- The CLI is package `jig` (`jig/`, moved from `cmd/mono-jig/`), with
+- The CLI is package `jig` (`jig/`, moved from `cmd/<cli>/`), with
   `Track` (`Providers`, `Agent`, `Editor`, `Backend`, `BaseImage`),
-  `Main(Track)` and `Personal()`. `cmd/mono-jig/main.go` is one line:
+  `Main(Track)` and `Personal()`. `cmd/<cli>/main.go` is one line:
   `jig.Main(jig.Personal())`. A work track is a command like it with its
   own `Track`.
 - `ProviderCLI` (was `cliProvider`) has exported fields, and `Settings`,
@@ -449,8 +452,8 @@ which imports this module.*
   are exported, so a track's own provider can keep its settings in
   `settings.json`. The personal track's are the variables `GitLab`,
   `GitHub`, `Claude` and `AWS`.
-- Not in `Track` yet: the name (`~/.mono-jig`, the Keychain items, the
-  SSH host prefix, the CA's subject, image tags, `/etc/mono-jig`, the
+- Not in `Track` yet: the name (`~/.<cli>`, the Keychain items, the
+  SSH host prefix, the CA's subject, image tags, `/etc/msb-jig`, the
   refusal text) and the agent's namespace (`broker/policy.go`'s
   `agent/<user>/`).
 - *Added after the review for a work track (2026-11-24, `docs/tracks.md`):*
@@ -465,15 +468,15 @@ which imports this module.*
 
 Not done, because each needs a decision:
 
-- the new repository's name and host, and the module path (`mono-jig`
-  today, which only resolves inside this monorepo);
-- how the history moves (`git filter-repo` of `mono-jig/`, or a fresh
+- the new repository's name and host, and the module path (the
+  personal track's name today, which only resolves inside this monorepo);
+- how the history moves (`git filter-repo` of the project's directory, or a fresh
   start);
 - whether the personal track stays here, importing the new module, or
   moves too; and if it stays, how it pins the module (a tag, or a
   `replace`/`go.work` while both change);
 - whether to rename `Track`'s package from `jig` and the commands from
-  `mono-jig`.
+  the personal track's name.
 
 ## The PR marker
 
@@ -514,22 +517,22 @@ labels today).
 ## Sources
 
 - This repo at 0491dc0: `broker/providers/providers.go`,
-  `cmd/mono-jig/{supervisor,login,settings,remote,image}.go`,
+  `cmd/<cli>/{supervisor,login,settings,remote,image}.go`,
   `editor/vscode.go`, `guest/provision.sh`, `guest/image.Dockerfile`,
   `broker/policy.go`, `allowlist/lists/base.yaml`.
 - `docs/design.md`: the two tracks, the sandbox backend interface.
 - Step 1: this repo after 4478cbb: `guest/config.go`,
-  `guest/instructions/`, `cmd/mono-jig/guestconfig.go`,
+  `guest/instructions/`, `cmd/<cli>/guestconfig.go`,
   `guest/provision.sh` (`apply`); jq 1.8.2 on the Mac for its expressions.
 - Step 2: this repo after fb4d052: `broker/providers/`,
-  `cmd/mono-jig/{registry,login_*,settings,guestconfig}.go`.
-- Step 3: this repo after 1bfe2c8: `cmd/mono-jig/{ca,image,supervisor}.go`,
+  `cmd/<cli>/{registry,login_*,settings,guestconfig}.go`.
+- Step 3: this repo after 1bfe2c8: `cmd/<cli>/{ca,image,supervisor}.go`,
   `guest/image.Dockerfile`, `guest/provision.sh` (`ca`); OpenSSL 4.1.0 and
   awk on the Mac for the split.
 - Step 4: this repo after 2cba953: `guest/provision/`, `guest/provision.go`,
-  `guest/image.Dockerfile`, `cmd/mono-jig/{image,supervisor}.go`.
+  `guest/image.Dockerfile`, `cmd/<cli>/{image,supervisor}.go`.
 - Step 5: this repo after d0cd229: `agent/`, `editor/{editor,vscode}.go`,
-  `cmd/mono-jig/{track,remote,login,supervisor,image}.go`.
+  `cmd/<cli>/{track,remote,login,supervisor,image}.go`.
 - Step 6: this repo after a65c128: `sandbox/`,
-  `cmd/mono-jig/{brokerhost,spec,provision,supervisor}.go`.
-- Step 7 so far: this repo after 106e927: `jig/`, `cmd/mono-jig/main.go`.
+  `cmd/<cli>/{brokerhost,spec,provision,supervisor}.go`.
+- Step 7 so far: this repo after 106e927: `jig/`, `cmd/<cli>/main.go`.

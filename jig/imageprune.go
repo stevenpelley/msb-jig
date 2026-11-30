@@ -20,7 +20,7 @@ import (
 // Every base or Dockerfile change gets a new tag (baseTag, userTag), so
 // old images would pile up in Docker or Podman and in microsandbox's
 // cache, a few GB each: on 2026-11-27 a build on the Mac failed with
-// ENOSPC. mono-jig records each tag it builds (images.json in the state
+// ENOSPC. The CLI records each tag it builds (images.json in the state
 // directory) and, after a build, removes the recorded ones it no longer
 // uses. It removes nothing it didn't build: not another track's (with its
 // own state directory), not the user's. A microsandbox image a sandbox
@@ -96,7 +96,7 @@ func pruneImages(engine string, keep []string) {
 	if after, err := sandbox.MsbImageBytes(ctx); msbErr == nil && err == nil && msbBefore > after {
 		freed = append(freed, fmt.Sprintf("%s from microsandbox", gb(msbBefore-after)))
 	}
-	fmt.Printf("removed %d of %d old mono-jig images", len(stale)-len(left), len(stale))
+	fmt.Printf("removed %d of %d old %s images", len(stale)-len(left), len(stale), cli())
 	if len(freed) > 0 {
 		fmt.Printf(", freeing %s", strings.Join(freed, " and "))
 	}
@@ -158,4 +158,4 @@ func parseSize(s string) (int64, bool) {
 func gb(n int64) string { return fmt.Sprintf("%.2f GB", float64(n)/1e9) }
 
 // warn reports a problem that doesn't stop the command.
-func warn(f string, a ...any) { fmt.Fprintf(os.Stderr, "mono-jig: "+f+"\n", a...) }
+func warn(f string, a ...any) { fmt.Fprintf(os.Stderr, msgPrefix()+f+"\n", a...) }

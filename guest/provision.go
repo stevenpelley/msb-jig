@@ -68,9 +68,9 @@ func ImageDockerfile(files map[string]string, components []string) string {
 		if name == "" || !slices.Contains(components, name) {
 			continue
 		}
-		fmt.Fprintf(&b, "COPY provision/%s /opt/mono-jig/provision/components/\n", p)
+		fmt.Fprintf(&b, "COPY provision/%s /opt/msb-jig/provision/components/\n", p)
 		fmt.Fprintf(&b, "RUN SANDBOX_USER=\"$SANDBOX_USER\" SANDBOX_UID=\"$SANDBOX_UID\" PROVISION_COMPONENTS=%s \\\n", name)
-		b.WriteString("    bash /opt/mono-jig/provision/provision.sh \\\n && rm -rf /var/lib/apt/lists/*\n")
+		b.WriteString("    bash /opt/msb-jig/provision/provision.sh \\\n && rm -rf /var/lib/apt/lists/*\n")
 	}
 	return strings.Replace(imageDockerfile, layersMarker, b.String(), 1)
 }

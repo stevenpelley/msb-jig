@@ -35,7 +35,7 @@ func TestImageComponents(t *testing.T) {
 			t.Errorf("image.Dockerfile lacks %q", s)
 		}
 	}
-	if baseTag() != baseTag() || !strings.HasPrefix(baseTag(), "localhost/mono-jig-base:") {
+	if baseTag() != baseTag() || !strings.HasPrefix(baseTag(), "localhost/testjig-base:") {
 		t.Errorf("baseTag %q", baseTag())
 	}
 }
@@ -59,7 +59,7 @@ func TestBaseDockerfileLayers(t *testing.T) {
 	if n, want := strings.Count(df, "\nRUN SANDBOX_USER="), len(strings.Fields(imageComponents())); n != want {
 		t.Errorf("%d component layers, want %d", n, want)
 	}
-	if !strings.Contains(df, "COPY provision/components/70-claude.sh /opt/mono-jig/provision/components/\n") {
+	if !strings.Contains(df, "COPY provision/components/70-claude.sh /opt/msb-jig/provision/components/\n") {
 		t.Errorf("claude's layer copies more than its file:\n%s", df)
 	}
 	if strings.Index(df, "ARG PROVISION_HASH") < last {
@@ -102,7 +102,7 @@ func TestHasSyntaxDirective(t *testing.T) {
 // cache) and the user's Dockerfile with that target in place of the base
 // image's tag, which a docker-container builder can't read locally.
 func TestBakeFile(t *testing.T) {
-	b, err := bakeFile("/tmp/base", "/home/u/img/Dockerfile", "/home/u/img", "localhost/mono-jig-build:1")
+	b, err := bakeFile("/tmp/base", "/home/u/img/Dockerfile", "/home/u/img", "localhost/testjig-build:1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestBakeFile(t *testing.T) {
 	}
 	if user.Context != "/home/u/img" || user.Dockerfile != "/home/u/img/Dockerfile" ||
 		user.Args["JIG_BASE"] != baseTag() || user.Contexts[baseTag()] != "target:base" ||
-		!reflect.DeepEqual(user.Tags, []string{"localhost/mono-jig-build:1"}) ||
+		!reflect.DeepEqual(user.Tags, []string{"localhost/testjig-build:1"}) ||
 		!reflect.DeepEqual(user.Platforms, base.Platforms) || len(base.Platforms) != 1 {
 		t.Errorf("user %+v", user)
 	}

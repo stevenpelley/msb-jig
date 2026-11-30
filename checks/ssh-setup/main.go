@@ -1,8 +1,8 @@
 // Command ssh-setup writes a sandbox's SSH keys and config, and the VS
 // Code settings, for checks/step1-docker.sh, which stands a container in
-// for the sandbox: the editor package's half of mono-jig's SSH, without a
-// VM. It was mono-jig ssh-setup until the CLI kept to the commands a user
-// needs (2026-11-28).
+// for the sandbox: the editor package's half of the CLI's SSH, without a
+// VM. It was the CLI's ssh-setup command until the CLI kept to the
+// commands a user needs (2026-11-28). The SSH host is jig-<name>.
 //
 //	go run ./checks/ssh-setup -name <name> -state <dir> -proxy-command '<cmd>'
 package main
@@ -30,10 +30,11 @@ func main() {
 		os.Exit(2)
 	}
 	p := editor.PathsFor(filepath.Join(*state, "sandboxes", *name))
-	if err := editor.GenerateKeys(p, *name); err != nil {
+	alias := "jig-" + *name
+	if err := editor.GenerateKeys(p, alias); err != nil {
 		fail(err)
 	}
-	e := editor.HostEntry{Alias: editor.HostAlias(*name), User: *user, ProxyCommand: *proxy, HostName: *host, Port: *port, Paths: p}
+	e := editor.HostEntry{Alias: alias, User: *user, ProxyCommand: *proxy, HostName: *host, Port: *port, Paths: p}
 	if err := editor.WriteConfig(e); err != nil {
 		fail(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -22,7 +23,15 @@ import (
 // provisioning, the commands) is shared. A track's own command calls Main
 // with it.
 type Track struct {
-	// Providers are the providers mono-jig login offers, in the order
+	// Name is the track's command: the name its users type, in the usage
+	// and messages. It also names what the command keeps on the Mac, so
+	// two tracks' commands don't share them: the state directory
+	// (~/.<Name>), the Keychain items (<Name>-<provider>), the images
+	// (localhost/<Name>-base, localhost/<Name>) and the sandboxes' SSH
+	// hosts (<Name>-<sandbox>). Required: lowercase letters, digits and
+	// dashes, starting with a letter.
+	Name string
+	// Providers are the providers <Name> login offers, in the order
 	// login all asks (ProviderCLI: GitLab, GitHub, Claude, AWS, or a
 	// track's own).
 	Providers []ProviderCLI
@@ -53,7 +62,20 @@ type Track struct {
 	BrokerMode string
 }
 
-// Personal is the personal track: GitLab, GitHub, Claude and AWS; Claude
+// cli is the track's command name (Track.Name), for messages.
+func cli() string { return track.Name }
+
+// msgPrefix starts an error or a warning: the command's name, or the
+// library's while the track has none (withDefaults refuses it).
+func msgPrefix() string {
+	if track.Name == "" {
+		return "msb-jig: "
+	}
+	return track.Name + ": "
+}
+
+// Personal is the personal track, less its Name (the track's command
+// sets it): GitLab, GitHub, Claude and AWS; Claude
 // Code; VS Code; microsandbox; Ubuntu; the base allowlist.
 func Personal() Track {
 	return Track{
@@ -69,6 +91,9 @@ func Personal() Track {
 // withDefaults fills t's empty optional fields, and fails on a missing
 // required one.
 func (t Track) withDefaults() Track {
+	if !trackNameRE.MatchString(t.Name) {
+		fail("the track's Name %q: want lowercase letters, digits and dashes, starting with a letter (jig.Track)", t.Name)
+	}
 	if t.Agent == nil || t.Editor == nil || t.Backend == nil {
 		fail("the track needs an Agent, an Editor and a Backend (jig.Track)")
 	}
@@ -93,9 +118,13 @@ func (t Track) withDefaults() Track {
 	return t
 }
 
+// trackNameRE is what Track.Name takes: it goes into file names, image
+// tags and SSH host names.
+var trackNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
 // checkToolCommands checks the agent's and the editor's commands
-// (mono-jig <agent> <name>, mono-jig <editor> <name>): set, different,
-// and none of mono-jig's own.
+// (<cli> <agent> <name>, <cli> <editor> <name>): set, different, and none
+// of the CLI's own.
 func checkToolCommands(agentCmd, editorCmd string) error {
 	switch {
 	case agentCmd == "":
@@ -105,9 +134,9 @@ func checkToolCommands(agentCmd, editorCmd string) error {
 	case agentCmd == editorCmd:
 		return fmt.Errorf("agent's Command and editor's Name are both %q", agentCmd)
 	case slices.Contains(commands, agentCmd):
-		return fmt.Errorf("agent's Command %q is a mono-jig command", agentCmd)
+		return fmt.Errorf("agent's Command %q is one of the CLI's own commands", agentCmd)
 	case slices.Contains(commands, editorCmd):
-		return fmt.Errorf("editor's Name %q is a mono-jig command", editorCmd)
+		return fmt.Errorf("editor's Name %q is one of the CLI's own commands", editorCmd)
 	}
 	return nil
 }
