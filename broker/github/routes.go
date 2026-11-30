@@ -99,6 +99,8 @@ func (p parts) apiRoutes(graphqlPath string) []broker.Route {
 		{Method: "GET", Path: repo + "/actions/runs/{run}/attempts/{attempt}/logs", Op: "api.read", Check: broker.Read, To: logs},
 		{Method: "GET", Path: repo + "/actions/jobs/{job}/logs", Op: "api.read", Check: broker.Read, To: logs},
 		{Method: "GET HEAD", Path: p.prefix + "/{path...}", Op: "api.read", Check: broker.Read, To: scopedRead{p.owners, api, p.anonAPI}},
+		// The API's root: gh auth status reads the token's scopes from it.
+		{Method: "GET HEAD", Path: p.prefix + "/", Op: "api.read", Check: broker.Read, To: api},
 
 		// REST: pull requests from agent branches, on Owners' repositories.
 		{Method: "POST", Path: repo + "/pulls", Op: "pr.create", Check: mine(gh.CreatePR), To: api},
