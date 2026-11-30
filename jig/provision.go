@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stevenpelley/msb-jig/agent"
+	"github.com/stevenpelley/msb-jig/broker"
 	"github.com/stevenpelley/msb-jig/guest"
 	"github.com/stevenpelley/msb-jig/sandbox"
 )
@@ -45,6 +46,19 @@ func provision(ctx context.Context, sb sandbox.Guest, c config, log *slog.Logger
 	if err := sb.WriteFile(ctx, guestCAFile, []byte(strings.Join(c.cas, ""))); err != nil {
 		return err
 	}
+	// The broker's CA, every start: the supervisor replaces it when a
+	// provider's host is new (broker.LoadOrCreateCA). It goes where the
+	// broker component installed it, before ca's update-ca-certificates
+	// --fresh rebuilds the trusted bundle, so the old CA is dropped.
+	brokerCA := ""
+	if b, err := os.ReadFile(broker.CAFile(c.state)); err == nil {
+		if err := sb.WriteFile(ctx, guestCA, b); err != nil {
+			return err
+		}
+		brokerCA = fmt.Sprintf("install -m 0644 %s %s\n", guestCA, guestBrokerCA)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
 	// The hosts line every start: in proxy mode it removes the names an
 	// older proxy-mode sandbox had (aws.broker.internal until 2026-11-25).
 	first, comps := hostsLine(c), "ca apply"
@@ -70,7 +84,7 @@ home=$(getent passwd %[2]s | cut -d: -f6)
 if [ -d %[8]s ] && [ ! -e "$home/host" ]; then ln -s %[8]s "$home/host"; fi
 if [ ! -e %[12]s ]; then install -d -o %[2]s -g "$(id -gn %[2]s)" %[12]s; fi
 mkdir -p %[9]s && touch %[10]s
-`, first, guestUser, guestUID, comps, guestCA, guest.ConfigFile, guestCAFile, shareGuest, filepath.Dir(provisioned), provisioned, provisionDir, agent.Workspace)
+`, brokerCA+first, guestUser, guestUID, comps, guestCA, guest.ConfigFile, guestCAFile, shareGuest, filepath.Dir(provisioned), provisioned, provisionDir, agent.Workspace)
 	out, code, err := sb.Run(ctx, script)
 	if err != nil {
 		return err

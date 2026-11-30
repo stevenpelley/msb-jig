@@ -30,10 +30,14 @@ func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func
 		log.Warn("no broker provider configured (" + cli() + " login): the broker answers 404")
 	}
 	if c.proxy {
-		// The CA constrained to the real hosts too.
-		ca, err := broker.LoadOrCreateCA(filepath.Join(c.state, "broker-ca"), c.name, c.broker.Hosts()...)
+		// The CA constrained to the real hosts too; replaced when a
+		// provider's host is new, and provision gives the guest the new one.
+		ca, replaced, err := broker.LoadOrCreateCA(filepath.Join(c.state, "broker-ca"), c.name, c.broker.Hosts()...)
 		if err != nil {
 			return "", nil, err
+		}
+		if replaced {
+			log.Info("a new broker CA, for the hosts the broker now serves; this start's provisioning installs it", "hosts", c.broker.Hosts())
 		}
 		pl, err := listenProxy(c.state)
 		if err != nil {

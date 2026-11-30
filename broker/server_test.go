@@ -190,15 +190,15 @@ func signRaw(ca *CA, host string) (*x509.Certificate, error) {
 
 func TestLoadOrCreateCA(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "ca")
-	a, err := LoadOrCreateCA(dir, "s")
+	a, _, err := LoadOrCreateCA(dir, "s")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadOrCreateCA(dir, "s")
+	b, replaced, err := LoadOrCreateCA(dir, "s")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.Cert.Equal(b.Cert) || !a.Key.Equal(b.Key) {
+	if replaced || !a.Cert.Equal(b.Cert) || !a.Key.Equal(b.Key) {
 		t.Fatal("CA not reloaded")
 	}
 	if fi, _ := os.Stat(filepath.Join(dir, "ca-key.pem")); fi.Mode().Perm() != 0o600 {
