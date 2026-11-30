@@ -22,7 +22,7 @@ func CAFile(state string) string { return filepath.Join(state, "broker-ca", "ca.
 // ServeTLS serves the providers over TLS on l, under the sandbox's CA, in
 // the background. Close the returned server to stop.
 func ServeTLS(l net.Listener, providers map[string]http.Handler, state, name string, log *slog.Logger) (*http.Server, error) {
-	ca, err := LoadOrCreateCA(filepath.Join(state, "broker-ca"), name)
+	ca, _, err := LoadOrCreateCA(filepath.Join(state, "broker-ca"), name)
 	if err != nil {
 		return nil, fmt.Errorf("ca: %w", err)
 	}

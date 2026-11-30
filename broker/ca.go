@@ -66,61 +66,85 @@ func NewCA(sandbox string, domains ...string) (*CA, error) {
 }
 
 // LoadOrCreateCA keeps the sandbox's CA in dir (ca.pem, and ca-key.pem
-// with mode 0600), since the VM trusts it from provisioning on. It
-// creates one the first time, for broker.internal and domains; a CA kept
-// from before must cover them (the VM trusts only the one it was made
-// with).
-func LoadOrCreateCA(dir, sandbox string, domains ...string) (*CA, error) {
+// with mode 0600). It creates one the first time, for broker.internal
+// and domains, and again when the one kept can't sign for all of
+// domains (a provider logged in since): the name constraint can't be
+// widened, so the CA is replaced, the old key deleted, and the guest
+// trusts the new one from the next provisioning (jig's provision writes
+// it at every start). replaced reports that.
+func LoadOrCreateCA(dir, sandbox string, domains ...string) (ca *CA, replaced bool, err error) {
 	certFile, keyFile := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "ca-key.pem")
 	if certPEM, err := os.ReadFile(certFile); err == nil {
 		keyPEM, err := os.ReadFile(keyFile)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		cb, _ := pem.Decode(certPEM)
 		kb, _ := pem.Decode(keyPEM)
 		if cb == nil || kb == nil {
-			return nil, fmt.Errorf("%s: bad PEM", dir)
+			return nil, false, fmt.Errorf("%s: bad PEM", dir)
 		}
 		cert, err := x509.ParseCertificate(cb.Bytes)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		key, err := x509.ParseECPrivateKey(kb.Bytes)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !cert.IsCA || !cert.PermittedDNSDomainsCritical || !slices.Contains(cert.PermittedDNSDomains, BrokerDomain) {
-			return nil, fmt.Errorf("%s: not a broker CA", certFile)
+			return nil, false, fmt.Errorf("%s: not a broker CA", certFile)
 		}
 		ca := &CA{Cert: cert, Key: key, leafs: map[string]*tls.Certificate{}}
-		for _, d := range domains {
-			if !ca.covers(d) {
-				return nil, fmt.Errorf("%s can't sign for %s, which the broker now serves: the sandbox trusts only this CA; remove the sandbox and create it again", certFile, d)
-			}
+		// A key that isn't the certificate's (a crash between the two
+		// writes below) is replaced like a CA that doesn't cover domains.
+		if key.PublicKey.Equal(cert.PublicKey) && !slices.ContainsFunc(domains, func(d string) bool { return !ca.covers(d) }) {
+			return ca, false, nil
 		}
-		return ca, nil
+		replaced = true
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+		return nil, false, err
 	}
-	ca, err := NewCA(sandbox, domains...)
+	ca, err = NewCA(sandbox, domains...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	der, err := x509.MarshalECPrivateKey(ca.Key)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600); err != nil {
-		return nil, err
+	// Each file whole, by rename; after a crash between the two, the key
+	// isn't the certificate's and the next load replaces both.
+	if err := writeAtomic(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		return nil, false, err
 	}
-	if err := os.WriteFile(certFile, ca.CertPEM(), 0o644); err != nil {
-		return nil, err
+	if err := writeAtomic(certFile, ca.CertPEM(), 0o644); err != nil {
+		return nil, false, err
 	}
-	return ca, nil
+	return ca, replaced, nil
+}
+
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err := f.Chmod(mode); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // CertPEM is what the VM installs as a trusted CA.

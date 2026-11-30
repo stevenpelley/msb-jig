@@ -5,12 +5,15 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -282,7 +285,7 @@ func TestPeekSNIOversizeHello(t *testing.T) {
 
 func TestCAWithRealNames(t *testing.T) {
 	dir := t.TempDir()
-	ca, err := LoadOrCreateCA(dir, "s", "github.com", "API.anthropic.com")
+	ca, _, err := LoadOrCreateCA(dir, "s", "github.com", "API.anthropic.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,12 +303,33 @@ func TestCAWithRealNames(t *testing.T) {
 			t.Errorf("Leaf(%s) signed", bad)
 		}
 	}
-	// Kept: it must cover what's asked now.
-	if _, err := LoadOrCreateCA(dir, "s", "github.com"); err != nil {
-		t.Errorf("reload: %v", err)
+	// Kept while it covers what's asked now.
+	if again, replaced, err := LoadOrCreateCA(dir, "s", "github.com"); err != nil || replaced || !again.Cert.Equal(ca.Cert) {
+		t.Errorf("reload: replaced %v, %v", replaced, err)
 	}
-	if _, err := LoadOrCreateCA(dir, "s", "gitlab.com"); err == nil {
-		t.Error("a kept CA that can't sign gitlab.com was accepted")
+	// A new host: replaced, constrained to the hosts asked for, the old
+	// key gone.
+	wider, replaced, err := LoadOrCreateCA(dir, "s", "github.com", "gitlab.com")
+	if err != nil || !replaced {
+		t.Fatalf("new host: replaced %v, %v", replaced, err)
+	}
+	if want := BrokerDomain + " github.com gitlab.com"; strings.Join(wider.Cert.PermittedDNSDomains, " ") != want {
+		t.Errorf("replacement's constraint %q, want %s", wider.Cert.PermittedDNSDomains, want)
+	}
+	if wider.Key.Equal(ca.Key) {
+		t.Error("the replacement kept the old key")
+	}
+	if again, replaced, err := LoadOrCreateCA(dir, "s", "gitlab.com"); err != nil || replaced || !again.Cert.Equal(wider.Cert) {
+		t.Errorf("the replacement wasn't kept: replaced %v, %v", replaced, err)
+	}
+	// A key that isn't the certificate's (a crash between the writes): replaced.
+	other, _ := NewCA("s")
+	der, _ := x509.MarshalECPrivateKey(other.Key)
+	if err := os.WriteFile(filepath.Join(dir, "ca-key.pem"), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fixed, replaced, err := LoadOrCreateCA(dir, "s", "gitlab.com"); err != nil || !replaced || !fixed.Key.PublicKey.Equal(fixed.Cert.PublicKey) {
+		t.Errorf("mismatched key: replaced %v, %v", replaced, err)
 	}
 }
 

@@ -63,10 +63,12 @@ import (
 //	JIG_AWS_MCP_COMMAND       default: the embedded aws-mcp-proxy wrapper under uv
 
 const (
-	guestUser   = "agent"
-	brokerPort  = 443 // server mode: the vsock port, and the guest's loopback port
-	guestCA     = "/usr/local/share/ca-certificates/msb-jig-broker-src.crt"
-	provisioned = "/var/lib/msb-jig/provisioned"
+	guestUser  = "agent"
+	brokerPort = 443 // server mode: the vsock port, and the guest's loopback port
+	guestCA    = "/usr/local/share/ca-certificates/msb-jig-broker-src.crt"
+	// guestBrokerCA is where provision.sh's broker component installs it.
+	guestBrokerCA = "/usr/local/share/ca-certificates/msb-jig-broker.crt"
+	provisioned   = "/var/lib/msb-jig/provisioned"
 	// provisionDir is where the supervisor writes provision/, every start.
 	provisionDir = "/root/provision"
 	// dockerDir is on its own ext4 disk: the root is overlayfs, and Docker's
