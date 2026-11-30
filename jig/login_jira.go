@@ -93,7 +93,7 @@ func loginJira(args []string) {
 	if err != nil {
 		fail("finding %s's cloud ID: %v", site, err)
 	}
-	email := Ask("your Atlassian account's email: ")
+	email := Ask("the email you sign in to Atlassian with: ")
 	if !jiraEmailRE.MatchString(email) {
 		fail("that isn't an email address")
 	}

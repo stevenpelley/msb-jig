@@ -217,9 +217,9 @@ checks). The sandbox calls it as the site (`$JIRA_URL`:
 sends each call to Atlassian's gateway (`api.atlassian.com/ex/jira/<cloudId>`),
 where scoped API tokens work, with Basic `email:token`. `jig.Jira` is
 its login: the site, its cloud ID (from the site's public
-`/_edge/tenant_info`), the account's email, and a scoped read-only token
-in the Keychain (`<cli>-jira`), checked with `GET /rest/api/3/myself`
-before it's stored.
+`/_edge/tenant_info`), the email you sign in to Atlassian with, and a
+scoped read-only token in the Keychain (`<cli>-jira`), checked with
+`GET /rest/api/3/myself` before it's stored.
 
 `jig.OAuthMCP` is a hosted MCP server's login for a server no vendor CLI
 holds a token for: the harness is the OAuth client (`oauth/`). `login
