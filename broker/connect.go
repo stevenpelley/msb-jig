@@ -189,30 +189,41 @@ func (p *Proxy) logf(action, target, kind, name string, kv ...any) {
 }
 
 // splice copies bytes both ways between the guest and target, an IP and
-// port microsandbox's policy already allowed.
+// port microsandbox's policy already allowed. It logs the dial's time,
+// and when the connection ends its length and the bytes each way, so a
+// stalled connection shows which side went quiet: a "splice" line with
+// no "splice done" is still open.
 func (p *Proxy) splice(in net.Conn, target, kind, name string) {
 	defer in.Close()
 	p.logf("splice", target, kind, name)
+	start := time.Now()
 	up, err := p.Dial("tcp", target)
+	dial := time.Since(start)
 	if err != nil {
-		p.logf("dial failed", target, kind, name, "err", err.Error())
+		p.logf("dial failed", target, kind, name, "dial_s", seconds(dial), "err", err.Error())
 		return
 	}
 	defer up.Close()
+	var sent int64
 	done := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(up, in)
+		sent, _ = io.Copy(up, in)
 		if cw, ok := up.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
 		}
 		close(done)
 	}()
-	_, _ = io.Copy(in, up)
+	received, _ := io.Copy(in, up)
 	if cw, ok := in.(interface{ CloseWrite() error }); ok {
 		_ = cw.CloseWrite()
 	}
 	<-done
+	p.logf("splice done", target, kind, name, "dial_s", seconds(dial), "open_s", seconds(time.Since(start)),
+		"sent", sent, "received", received)
 }
+
+// seconds rounds d to milliseconds, in seconds.
+func seconds(d time.Duration) float64 { return d.Round(time.Millisecond).Seconds() }
 
 // peekSNI reads the server name from the ClientHello at the front of br,
 // without consuming it: a TLS server handshake runs on a copy of the
