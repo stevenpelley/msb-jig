@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -160,12 +161,14 @@ func imageEngine(named string) string {
 func buildImage(engine, file, ctxDir string) string {
 	setRuntimePaths()
 	t := time.Now()
-	tag := buildBase(engine)
+	baseDir := baseContext()
+	defer os.RemoveAll(baseDir)
+	tag := buildBase(engine, baseDir)
 	fmt.Printf("[image] base image took %.1fs\n", time.Since(t).Seconds())
 	keep := []string{tag}
 	if file != "" {
 		t = time.Now()
-		tag = buildUser(engine, file, ctxDir)
+		tag = buildUser(engine, file, ctxDir, baseDir)
 		fmt.Printf("[image] %s took %.1fs\n", file, time.Since(t).Seconds())
 		keep = append(keep, tag)
 	}
@@ -192,9 +195,19 @@ func buildImage(engine, file, ctxDir string) string {
 // an unchanged build (from the cache) has the same tag and isn't loaded
 // into microsandbox again, and a changed one gets a new tag (sandboxes made
 // from the old one keep it).
-func buildUser(engine, file, ctxDir string) string {
+//
+// Docker builds it with bake, the base image a target in the same build
+// (baseDir its context): a buildx builder on the docker-container
+// driver (Podman Desktop's docker, for one) reads a FROM image only from
+// a registry, never from the engine's own images, so a plain build FROM
+// localhost/mono-jig-base failed there (2026-11-30). The base target
+// repeats buildBase's build, so it comes from the cache.
+func buildUser(engine, file, ctxDir, baseDir string) string {
 	if b, err := os.ReadFile(file); err == nil && hasSyntaxDirective(string(b)) {
 		fmt.Fprintf(os.Stderr, "warning: %s has a # syntax= line: with Docker Desktop an external frontend spent 90s resolving the base image (localhost/...) on every build; the built-in one is enough unless you need its newer features\n", file)
+	}
+	if engine == "docker" {
+		return bakeUser(file, ctxDir, baseDir)
 	}
 	idf, err := os.CreateTemp("", "mono-jig-iid-")
 	if err != nil {
@@ -215,6 +228,67 @@ func buildUser(engine, file, ctxDir string) string {
 	}
 	runCmd(engine, "tag", strings.TrimSpace(string(b)), tag)
 	return tag
+}
+
+// bakeUser builds file on the base image with docker buildx bake
+// (buildUser), under a temporary tag, and tags the result by its ID.
+func bakeUser(file, ctxDir, baseDir string) string {
+	tmp := fmt.Sprintf("localhost/mono-jig-build:%d", os.Getpid())
+	def, err := bakeFile(baseDir, file, ctxDir, tmp)
+	if err != nil {
+		fail("%v", err)
+	}
+	f, err := os.CreateTemp("", "mono-jig-bake-*.json")
+	if err != nil {
+		fail("%v", err)
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(def); err != nil {
+		fail("%v", err)
+	}
+	f.Close()
+	a := []string{"buildx", "bake", "-f", f.Name(), "--load", "--provenance=false", "--sbom=false"}
+	// Bake reads only the working directory unless allowed more.
+	for _, d := range slices.Compact([]string{baseDir, ctxDir, filepath.Dir(file)}) {
+		a = append(a, "--allow=fs.read="+d)
+	}
+	runCmd("docker", append(a, "user")...)
+	out, err := exec.Command("docker", "image", "inspect", "--format", "{{.Id}}", tmp).Output()
+	if err != nil {
+		fail("docker image inspect %s: %v", tmp, err)
+	}
+	tag, err := userTag(string(out))
+	if err != nil {
+		fail("docker buildx bake: %v", err)
+	}
+	runCmd("docker", "tag", tmp, tag)
+	runCmd("docker", "rmi", tmp)
+	return tag
+}
+
+// bakeFile is the bake definition bakeUser builds: the base image as the
+// target "base", as buildBase builds it, and file as "user", tagged tmp,
+// with the base target standing in for the base image's tag.
+func bakeFile(baseDir, file, ctxDir, tmp string) ([]byte, error) {
+	type target struct {
+		Context    string            `json:"context"`
+		Dockerfile string            `json:"dockerfile"`
+		Args       map[string]string `json:"args"`
+		Platforms  []string          `json:"platforms"`
+		Contexts   map[string]string `json:"contexts,omitempty"`
+		Tags       []string          `json:"tags,omitempty"`
+	}
+	platforms := []string{"linux/" + runtime.GOARCH}
+	args := map[string]string{}
+	for _, b := range baseArgs() {
+		k, v, _ := strings.Cut(b, "=")
+		args[k] = v
+	}
+	return json.Marshal(map[string]map[string]target{"target": {
+		"base": {Context: baseDir, Dockerfile: filepath.Join(baseDir, "Dockerfile"), Args: args, Platforms: platforms},
+		"user": {Context: ctxDir, Dockerfile: file, Args: map[string]string{"JIG_BASE": baseTag()}, Platforms: platforms,
+			Contexts: map[string]string{baseTag(): "target:base"}, Tags: []string{tmp}},
+	}})
 }
 
 // userTag names the user's image by its ID (sha256:<hex>, from --iidfile).
@@ -253,14 +327,25 @@ func baseTag() string {
 	return "localhost/mono-jig-base:" + hex.EncodeToString(h.Sum(nil)[:6])
 }
 
-// buildBase builds the base image from the embedded Dockerfile and
-// provision/, and the extra CAs (ca/), in a temporary context directory.
-func buildBase(engine string) string {
+// buildBase builds the base image in dir (baseContext).
+func buildBase(engine, dir string) string {
+	tag := baseTag()
+	a := append(buildVerb(engine), "--platform", "linux/"+runtime.GOARCH, "-t", tag)
+	for _, b := range baseArgs() {
+		a = append(a, "--build-arg", b)
+	}
+	runCmd(engine, append(a, dir)...)
+	return tag
+}
+
+// baseContext writes the base image's build context to a new temporary
+// directory, for the caller to remove: the embedded Dockerfile and
+// provision/, and the extra CAs (ca/).
+func baseContext() string {
 	dir, err := os.MkdirTemp("", "mono-jig-base-")
 	if err != nil {
 		fail("%v", err)
 	}
-	defer os.RemoveAll(dir)
 	files := map[string]string{"Dockerfile": baseDockerfile(), "ca/README": "Extra CAs (mono-jig ca), one .crt each.\n"}
 	for name, body := range provisionFiles() {
 		files["provision/"+name] = body
@@ -276,21 +361,16 @@ func buildBase(engine string) string {
 			fail("%v", err)
 		}
 	}
-	tag := baseTag()
-	a := append(buildVerb(engine), "--platform", "linux/"+runtime.GOARCH, "-t", tag)
-	for _, b := range baseArgs() {
-		a = append(a, "--build-arg", b)
-	}
-	runCmd(engine, append(a, dir)...)
-	return tag
+	return dir
 }
 
 // buildVerb starts an image build. Docker's gets --load: with a buildx
 // builder on the docker-container driver (Docker Desktop can make it the
 // default) the result otherwise stays in the build cache, and docker save
 // can't find it (seen 2026-11-25). With the docker driver --load is the
-// default anyway. A Dockerfile FROM the base image (build -f) still
-// can't see it on the docker-container driver, which reads only registries.
+// default anyway. A Dockerfile FROM the base image (build -f) can't see
+// it on the docker-container driver, which reads only registries, so
+// buildUser builds that with bake.
 func buildVerb(engine string) []string {
 	if engine == "docker" {
 		// No attestations: Docker Desktop's provenance records build times,

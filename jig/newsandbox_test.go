@@ -26,6 +26,7 @@ func fakeTools(t *testing.T) (calls func() string) {
 	log := filepath.Join(dir, "calls")
 	docker := `#!/bin/sh
 echo "docker $*" >>` + log + `
+if [ "$1 $2" = "image inspect" ]; then echo sha256:abcdef0123456789abcdef; exit 0; fi
 while [ $# -gt 0 ]; do
   if [ "$1" = --iidfile ]; then echo sha256:abcdef0123456789abcdef >"$2"; fi
   shift
@@ -53,8 +54,8 @@ func withTrack(t *testing.T, exists bool) {
 }
 
 // A new sandbox's image is built on the Mac: the base image, then the
-// user's Dockerfile, tagged by its ID; JIG_IMAGE carries it to the
-// supervisor.
+// user's Dockerfile (with docker, by bake, the base a target in the same
+// build), tagged by its ID; JIG_IMAGE carries it to the supervisor.
 func TestNewSandboxImageBuilds(t *testing.T) {
 	withTrack(t, false)
 	calls := fakeTools(t)
@@ -71,7 +72,9 @@ func TestNewSandboxImageBuilds(t *testing.T) {
 		t.Errorf("JIG_IMAGE %q", got)
 	}
 	c := calls()
-	if !strings.Contains(c, "-t "+baseTag()) || !strings.Contains(c, "-f "+df) || !strings.Contains(c, "docker tag sha256:abcdef0123456789abcdef localhost/mono-jig:abcdef012345") {
+	if !strings.Contains(c, "-t "+baseTag()) || !strings.Contains(c, "docker buildx bake -f ") ||
+		!strings.Contains(c, "--allow=fs.read="+filepath.Dir(df)+" user") ||
+		!strings.Contains(c, "docker tag localhost/mono-jig-build:") || !strings.Contains(c, " localhost/mono-jig:abcdef012345\n") {
 		t.Errorf("calls:\n%s", c)
 	}
 	if LoadSettings().Image != "localhost/mono-jig:abcdef012345" {

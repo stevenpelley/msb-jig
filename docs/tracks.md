@@ -371,6 +371,14 @@ the engine's cache when nothing changed (2026-11-27; `jig/image.go`
 (`guest.Config`). `--plain-image` creates a sandbox from `BaseImage`
 itself, with every component at its first start (minutes).
 
+Docker builds the user's Dockerfile with `docker buildx bake`, the base
+image a target in the same build: a buildx builder on the
+docker-container driver (the default on some Podman Desktop setups)
+reads a `FROM` image only from a registry, so a plain build `FROM
+localhost/mono-jig-base` failed there (2026-11-30; `jig/image.go`
+`bakeUser`). Checked with a two-stage build on both drivers in the sbx
+sandbox (buildx v0.39.0); on the Mac *unverified*.
+
 Each build records its tags (`images.json` in the state directory) and
 removes the recorded tags it no longer uses, from the engine (`rmi`) and
 from microsandbox's cache, saying how much that freed (`jig/imageprune.go`;
