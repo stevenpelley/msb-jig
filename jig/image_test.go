@@ -2,6 +2,8 @@ package jig
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -134,5 +136,51 @@ func TestBakeFile(t *testing.T) {
 		!reflect.DeepEqual(user.Tags, []string{"localhost/testjig-build:1"}) ||
 		!reflect.DeepEqual(user.Platforms, base.Platforms) || len(base.Platforms) != 1 {
 		t.Errorf("user %+v", user)
+	}
+}
+
+// A docker CLI with no daemon behind it (Podman Desktop's machine is the
+// engine) is skipped for podman; with no engine answering, the first
+// installed is used, so its own error shows.
+func TestImageEngineSkipsDeadEngine(t *testing.T) {
+	dir := t.TempDir()
+	for _, e := range []string{"docker", "podman"} {
+		if err := os.WriteFile(filepath.Join(dir, e), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	old := engineAnswers
+	t.Cleanup(func() { engineAnswers = old })
+
+	for _, c := range []struct {
+		name  string
+		alive map[string]bool
+		want  string
+	}{
+		{"both answer", map[string]bool{"docker": true, "podman": true}, "docker"},
+		{"only podman answers", map[string]bool{"podman": true}, "podman"},
+		{"none answers", nil, "docker"},
+	} {
+		engineAnswers = func(e string) bool { return c.alive[e] }
+		if got := imageEngine(""); got != c.want {
+			t.Errorf("%s: imageEngine = %q, want %q", c.name, got, c.want)
+		}
+	}
+	engineAnswers = func(string) bool { return false }
+	if got := imageEngine("podman"); got != "podman" {
+		t.Errorf("named engine = %q, want podman", got)
+	}
+	t.Setenv("JIG_ENGINE", "podman")
+	if got := imageEngine(""); got != "podman" {
+		t.Errorf("JIG_ENGINE=podman: imageEngine = %q, want podman", got)
+	}
+	if got := imageEngine("docker"); got != "docker" {
+		t.Errorf("the flag must win over JIG_ENGINE: got %q, want docker", got)
+	}
+	t.Setenv("JIG_ENGINE", "")
+	t.Setenv("PATH", t.TempDir())
+	if got := imageEngine(""); got != "" {
+		t.Errorf("none installed: imageEngine = %q, want empty", got)
 	}
 }

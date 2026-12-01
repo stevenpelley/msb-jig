@@ -70,7 +70,7 @@ func build(args []string) {
 	fs := flag.NewFlagSet("build", flag.ExitOnError)
 	fs.Usage = usage
 	file := fs.String("f", "", "your Dockerfile, FROM $JIG_BASE (default: the base image alone)")
-	engine := fs.String("engine", "", "docker or podman (default: whichever is installed, docker first)")
+	engine := fs.String("engine", "", "docker or podman (default: the first of them that is installed and answers `info`, docker first)")
 	_ = fs.Parse(args)
 	ctxDir := filepath.Dir(*file)
 	switch {
@@ -139,21 +139,43 @@ func newSandboxImage(name string) {
 	os.Setenv("JIG_IMAGE", buildImage(e, s.ImageFile, s.ImageContext))
 }
 
-// imageEngine is the engine to build with: the one named, else docker or
-// podman, whichever is installed; "" if none.
+// imageEngine is the engine to build with: the one named, else JIG_ENGINE
+// (set by create -engine too), else the first
+// of docker and podman that is installed and answers `info` (a docker CLI
+// with no daemon behind it, next to a Podman Desktop machine, is skipped).
+// If none answers, the first installed, so the build shows the engine's
+// own error; "" if none is installed.
 func imageEngine(named string) string {
+	if named == "" {
+		named = os.Getenv("JIG_ENGINE")
+	}
 	if named != "" {
 		if named != "docker" && named != "podman" {
-			fail("-engine: docker or podman")
+			fail("-engine or JIG_ENGINE: docker or podman, not %q", named)
 		}
 		return named
 	}
+	first := ""
 	for _, e := range []string{"docker", "podman"} {
-		if _, err := exec.LookPath(e); err == nil {
+		if _, err := exec.LookPath(e); err != nil {
+			continue
+		}
+		if engineAnswers(e) {
 			return e
 		}
+		if first == "" {
+			first = e
+		}
 	}
-	return ""
+	return first
+}
+
+// engineAnswers reports whether `<engine> info` succeeds within a few
+// seconds. A variable so tests can replace it.
+var engineAnswers = func(engine string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, engine, "info").Run() == nil
 }
 
 // buildImage builds the base image, then file on it if there is one,

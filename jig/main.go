@@ -42,11 +42,12 @@ func usage() {
 Sandboxes. Make one with create; the commands that use it start it if
 it's stopped. Where msb has a command of the same name, ours does the
 same, and also runs the sandbox's broker:
-  create <name> [-v <host>:<guest>:ro|rw]...
+  create <name> [-v <host>:<guest>:ro|rw]... [-engine docker|podman]
                           create the sandbox and start it. -v mounts a Mac folder
                           as msb create -v does, all three parts required: <host>
                           starts with / or ., <guest> is under /mnt. Every sandbox
-                          also has ~/.`+c+`/<name>/share at /mnt/host (and ~/host)
+                          also has ~/.`+c+`/<name>/share at /mnt/host (and ~/host).
+                          -engine builds its image with that engine (JIG_ENGINE)
   start <name>            start it and its broker, in the background
                           (log: ~/.`+c+`/<name>/run.log)
   `+pad(ag+" <name> [arg...]", 24)+`run `+ag+` in the sandbox, from ~/workspace
@@ -91,7 +92,10 @@ Environment, read by create:
                           proxy; the providers' hosts by their own names)
   JIG_PLAIN_IMAGE=1       start from plain `+track.BaseImage+` and install everything in the
                           guest at the first start (minutes), without Docker or Podman
-and by build and create: JIG_KEEP_IMAGES=1 keeps the images a build replaces.
+and by build and create: JIG_KEEP_IMAGES=1 keeps the images a build replaces,
+  JIG_ENGINE=docker|podman
+                          the engine that builds them (build and create -engine win);
+                          default: the first of docker and podman that answers `+"`info`"+`
 
 Everything else is msb's (microsandbox):
   msb ls                  every sandbox, running or stopped
@@ -163,10 +167,13 @@ func Main(t Track) {
 		}
 		uninstall(args[1:])
 	case "create":
-		name, specs, err := createArgs(args)
+		name, specs, engine, err := createArgs(args)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, cli()+" create:", err)
 			usage()
+		}
+		if engine != "" {
+			os.Setenv("JIG_ENGINE", engine) // newSandboxImage reads it
 		}
 		create(name, specs)
 	case "rm":
@@ -210,31 +217,45 @@ func Main(t Track) {
 	}
 }
 
-// createArgs reads create's arguments: one name, and -v or --volume
-// mounts (-v spec, --volume spec, --volume=spec), in any order.
-func createArgs(args []string) (name string, specs []string, err error) {
+// createArgs reads create's arguments: one name, -v or --volume mounts
+// (-v spec, --volume spec, --volume=spec) and -engine docker|podman
+// (also -engine=, --engine, --engine=), in any order.
+func createArgs(args []string) (name string, specs []string, engine string, err error) {
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "-v" || a == "--volume":
 			if i+1 == len(args) {
-				return "", nil, fmt.Errorf("%s needs <host>:<guest>:ro|rw", a)
+				return "", nil, "", fmt.Errorf("%s needs <host>:<guest>:ro|rw", a)
 			}
 			i++
 			specs = append(specs, args[i])
 		case strings.HasPrefix(a, "--volume="):
 			specs = append(specs, strings.TrimPrefix(a, "--volume="))
+		case a == "-engine" || a == "--engine":
+			if i+1 == len(args) {
+				return "", nil, "", fmt.Errorf("%s needs docker or podman", a)
+			}
+			i++
+			engine = args[i]
+		case strings.HasPrefix(a, "-engine=") || strings.HasPrefix(a, "--engine="):
+			if engine = a[strings.Index(a, "=")+1:]; engine == "" {
+				return "", nil, "", fmt.Errorf("%s needs docker or podman", a[:strings.Index(a, "=")])
+			}
 		case strings.HasPrefix(a, "-"):
-			return "", nil, fmt.Errorf("unknown flag %s", a)
+			return "", nil, "", fmt.Errorf("unknown flag %s", a)
 		case name != "":
-			return "", nil, fmt.Errorf("one sandbox name, not %s and %s", name, a)
+			return "", nil, "", fmt.Errorf("one sandbox name, not %s and %s", name, a)
 		default:
 			name = a
 		}
 	}
 	if name == "" {
-		return "", nil, fmt.Errorf("no sandbox name")
+		return "", nil, "", fmt.Errorf("no sandbox name")
 	}
-	return name, specs, nil
+	if engine != "" && engine != "docker" && engine != "podman" {
+		return "", nil, "", fmt.Errorf("-engine: docker or podman, not %q", engine)
+	}
+	return name, specs, engine, nil
 }
 
 // rmArgs reads rm's arguments: one name, and -f or --force.
