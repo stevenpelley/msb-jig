@@ -376,6 +376,12 @@ the engine's cache when nothing changed (2026-11-27; `jig/image.go`
 (`guest.Config`). `--plain-image` creates a sandbox from `BaseImage`
 itself, with every component at its first start (minutes).
 
+The engine is the first of `docker` and `podman` that is installed and
+answers `info`, so a docker CLI with no daemon (Podman Desktop's machine
+is the engine) is skipped. `create -engine`, `build -engine` and
+`JIG_ENGINE` name one instead, the flags first (`jig/image.go`
+`imageEngine`; *unverified* on a Mac with Podman Desktop).
+
 Docker builds the user's Dockerfile with `docker buildx bake`, the base
 image a target in the same build: a buildx builder on the
 docker-container driver (the default on some Podman Desktop setups)

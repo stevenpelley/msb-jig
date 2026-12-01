@@ -46,12 +46,19 @@ func TestParseMount(t *testing.T) {
 }
 
 func TestCreateArgs(t *testing.T) {
-	name, specs, err := createArgs([]string{"-v", "a", "box", "--volume", "b", "--volume=c"})
-	if err != nil || name != "box" || !reflect.DeepEqual(specs, []string{"a", "b", "c"}) {
-		t.Errorf("got %q %q %v", name, specs, err)
+	name, specs, engine, err := createArgs([]string{"-v", "a", "box", "--volume", "b", "--volume=c"})
+	if err != nil || name != "box" || engine != "" || !reflect.DeepEqual(specs, []string{"a", "b", "c"}) {
+		t.Errorf("got %q %q %q %v", name, specs, engine, err)
 	}
-	for _, args := range [][]string{nil, {"-v"}, {"box", "-v"}, {"box", "other"}, {"box", "--mount", "a"}} {
-		if _, _, err := createArgs(args); err == nil {
+	for _, args := range [][]string{{"-engine", "podman", "box"}, {"box", "--engine", "podman"}, {"box", "-engine=podman"}, {"--engine=podman", "box"}} {
+		name, _, engine, err := createArgs(args)
+		if err != nil || name != "box" || engine != "podman" {
+			t.Errorf("createArgs(%q) = %q %q %v", args, name, engine, err)
+		}
+	}
+	for _, args := range [][]string{nil, {"-v"}, {"box", "-v"}, {"box", "other"}, {"box", "--mount", "a"},
+		{"box", "-engine"}, {"box", "-engine", "lxc"}, {"box", "-engine="}} {
+		if _, _, _, err := createArgs(args); err == nil {
 			t.Errorf("createArgs(%q) accepted", args)
 		}
 	}
