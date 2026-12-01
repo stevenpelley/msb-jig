@@ -79,7 +79,10 @@ func login(args []string) {
 		if len(args) != 1 {
 			usage()
 		}
-		loginAll()
+		if !loginAll(cliProviders(), Ask) {
+			fmt.Println("sandboxes pick up the rest when they next start (" + cli() + " stop, then start)")
+			fail("login all: some logins failed (above); run %s login <provider> for each again", cli())
+		}
 	default:
 		p, ok := cliProviderNamed(args[0])
 		if !ok {
@@ -91,13 +94,65 @@ func login(args []string) {
 }
 
 // loginAll asks about each provider in turn and logs in to those you
-// choose, with each login's defaults.
-func loginAll() {
-	for _, p := range cliProviders() {
-		if strings.EqualFold(Ask("log in to "+p.Name+"? [y/N] "), "y") {
-			p.Login(nil)
+// choose, with each login's defaults. A provider that isn't logged in
+// defaults to yes; one that is shows its status, marked, and defaults to
+// skip. A failed login (fail) is reported and the next provider asked
+// about. It prints what it did and reports whether every login it ran
+// worked.
+func loginAll(ps []ProviderCLI, ask func(string) string) bool {
+	type outcome struct{ name, what string }
+	var done []outcome
+	ok := true
+	for _, p := range ps {
+		// Each login may change the settings the next status reads.
+		st := p.Status(LoadSettings())
+		var yes bool
+		if st != "" {
+			fmt.Printf("\n✓ %s: logged in: %s\n", p.Name, st)
+			yes = strings.EqualFold(ask("  log in to "+p.Name+" again? [y/N] "), "y")
+		} else {
+			fmt.Printf("\n○ %s: not logged in\n", p.Name)
+			a := ask("  log in to " + p.Name + "? [Y/n] ")
+			yes = a == "" || strings.EqualFold(a, "y")
+		}
+		if !yes {
+			why := "skipped"
+			if st != "" {
+				why = "skipped (already logged in)"
+			}
+			done = append(done, outcome{p.Name, why})
+			continue
+		}
+		if msg, failed := runLogin(p); failed {
+			ok = false
+			done = append(done, outcome{p.Name, "failed: " + msg})
+		} else {
+			done = append(done, outcome{p.Name, "logged in"})
 		}
 	}
+	fmt.Println("\nlogin all:")
+	for _, o := range done {
+		fmt.Printf("  %-7s %s\n", o.name, o.what)
+	}
+	return ok
+}
+
+// runLogin runs p's login with its defaults, catching a fail in it.
+// Other panics are bugs, and go on up.
+func runLogin(p ProviderCLI) (msg string, failed bool) {
+	failPanics = true
+	defer func() {
+		failPanics = false
+		if r := recover(); r != nil {
+			f, isFail := r.(loginFailure)
+			if !isFail {
+				panic(r)
+			}
+			msg, failed = string(f), true
+		}
+	}()
+	p.Login(nil)
+	return "", false
 }
 
 func loginStatus() {

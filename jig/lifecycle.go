@@ -23,11 +23,24 @@ var (
 	hostRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 )
 
-// Fail prints a message and exits with status 1.
+// Fail prints a message and exits with status 1. Under login all it ends
+// only the one provider's login (failPanics).
 func Fail(f string, a ...any) { fail(f, a...) }
 
+// failPanics makes fail panic with a loginFailure instead of exiting,
+// for login all to go on to the next provider. Login runs on one
+// goroutine; a fail on another would not be recovered.
+var failPanics bool
+
+// loginFailure is fail's message, when failPanics.
+type loginFailure string
+
 func fail(f string, a ...any) {
-	fmt.Fprintf(os.Stderr, msgPrefix()+f+"\n", a...)
+	msg := fmt.Sprintf(f, a...)
+	fmt.Fprintln(os.Stderr, msgPrefix()+msg)
+	if failPanics {
+		panic(loginFailure(msg))
+	}
 	os.Exit(1)
 }
 
