@@ -139,3 +139,55 @@ func TestUserTag(t *testing.T) {
 		}
 	}
 }
+
+// login all defaults to yes for a provider that isn't logged in and to
+// skip for one that is, and goes on past a failed login.
+func TestLoginAll(t *testing.T) {
+	t.Setenv("JIG_STATE", t.TempDir())
+	var ran []string
+	p := func(name string, in bool, login func()) ProviderCLI {
+		return ProviderCLI{Name: name,
+			Status: func(Settings) string {
+				if in {
+					return "as alice"
+				}
+				return ""
+			},
+			Login: func([]string) { ran = append(ran, name); login() }}
+	}
+	ps := []ProviderCLI{
+		p("a", false, func() { fail("no access to %s", "a") }),
+		p("b", false, func() {}),
+		p("c", true, func() {}),
+		p("d", true, func() {}),
+		p("e", false, func() {}),
+	}
+	answers := []string{"", "", "", "y", "n"}
+	var prompts []string
+	ok := loginAll(ps, func(q string) string {
+		prompts = append(prompts, q)
+		a := answers[0]
+		answers = answers[1:]
+		return a
+	})
+	if ok || !slices.Equal(ran, []string{"a", "b", "d"}) {
+		t.Errorf("ok %v, ran %v", ok, ran)
+	}
+	if !strings.Contains(prompts[0], "[Y/n]") || !strings.Contains(prompts[2], "again? [y/N]") {
+		t.Errorf("prompts %q", prompts)
+	}
+	if failPanics {
+		t.Error("failPanics left on")
+	}
+
+	ran = nil
+	if !loginAll(ps[1:2], func(string) string { return "" }) || !slices.Equal(ran, []string{"b"}) {
+		t.Errorf("ran %v", ran)
+	}
+	defer func() {
+		if r := recover(); r != "bug" {
+			t.Errorf("recovered %v", r)
+		}
+	}()
+	loginAll([]ProviderCLI{p("x", false, func() { panic("bug") })}, func(string) string { return "" })
+}
