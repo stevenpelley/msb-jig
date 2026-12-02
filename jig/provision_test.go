@@ -2,6 +2,7 @@ package jig
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -64,5 +65,21 @@ func TestProvisionInstallsTheBrokerCA(t *testing.T) {
 	}
 	if !strings.Contains(s, `PROVISION_COMPONENTS="ca apply"`) {
 		t.Errorf("a later start doesn't run ca:\n%s", s)
+	}
+}
+
+// Every start makes the user's /run/user/<uid>, which the guest has no
+// systemd-logind to make, and /run loses at a restart. Kiro's command
+// sandbox puts its proxy's socket there and fails without it.
+func TestProvisionMakesTheRuntimeDir(t *testing.T) {
+	defer func(t0 Track) { track = t0 }(track)
+	track = Track{Name: testName, Agent: agent.KiroCLI{}}
+	g := &fakeGuest{files: map[string]string{}}
+	if err := provision(context.Background(), g, config{name: "s", state: t.TempDir(), proxy: true}, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf(`install -d -m 0700 -o %s -g "$(id -gn %s)" /run/user/%d`+"\n", guestUser, guestUser, guestUID)
+	if len(g.scripts) != 1 || !strings.Contains(g.scripts[0], want) {
+		t.Errorf("a later start doesn't make /run/user/%d:\n%v", guestUID, g.scripts)
 	}
 }
