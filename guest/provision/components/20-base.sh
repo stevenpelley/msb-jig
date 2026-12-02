@@ -7,10 +7,12 @@ if want base; then
   apt-get install -y -qq --no-install-recommends \
     ca-certificates curl tar gzip coreutils diffutils findutils util-linux \
     procps iproute2 netcat-openbsd jq less sudo locales \
-    socat python3 python3-venv >/dev/null
+    socat python3 python3-venv bubblewrap >/dev/null
   # Any extra CAs copied in before ca-certificates was (the image build).
   update-ca-certificates >/dev/null
   # socat: the supervisor's bridge to the broker. python3-venv: mcpcli.
+  # bubblewrap: the agents' command sandboxes (Kiro's, when an organization
+  # requires it; Claude Code's on Linux).
   if ! id "$SANDBOX_USER" >/dev/null 2>&1; then
     log "user $SANDBOX_USER"
     useradd --create-home --shell /bin/bash ${SANDBOX_UID:+--uid "$SANDBOX_UID"} "$SANDBOX_USER"
