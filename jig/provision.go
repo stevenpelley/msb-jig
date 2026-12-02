@@ -83,6 +83,10 @@ bash %[11]s/provision.sh
 home=$(getent passwd %[2]s | cut -d: -f6)
 if [ -d %[8]s ] && [ ! -e "$home/host" ]; then ln -s %[8]s "$home/host"; fi
 if [ ! -e %[12]s ]; then install -d -o %[2]s -g "$(id -gn %[2]s)" %[12]s; fi
+# The user's runtime directory, which systemd-logind makes at login and the
+# guest has no logind to make. Kiro's command sandbox needs it for its proxy's
+# socket. /run is a tmpfs, so every start.
+install -d -m 0700 -o %[2]s -g "$(id -gn %[2]s)" /run/user/%[3]d
 mkdir -p %[9]s && touch %[10]s
 `, brokerCA+first, guestUser, guestUID, comps, guestCA, guest.ConfigFile, guestCAFile, shareGuest, filepath.Dir(provisioned), provisioned, provisionDir, agent.Workspace)
 	out, code, err := sb.Run(ctx, script)
