@@ -37,6 +37,7 @@ groups:
       - docs.github.com
       - docs.gitlab.com
       - kubernetes.io
+      - kiro.dev                 # Kiro's docs
   github-downloads:
     description: GitHub archives; release and raw files are *.githubusercontent.com (sbx-code-and-containers)
     hosts:
