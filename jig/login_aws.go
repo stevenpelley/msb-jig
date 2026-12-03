@@ -32,6 +32,10 @@ var AWS = ProviderCLI{
 		return "forgotten; your SSO session stays (aws sso logout ends it for every tool)"
 	},
 	Broker: awsBroker,
+	Tools: []Tool{
+		{"aws", "AWS SSO login", "brew install awscli"},
+		{"uv", "runs AWS's MCP proxy", "brew install uv"},
+	},
 }
 
 // awsBroker: on once login recorded profiles. JIG_AWS_PROFILES (empty:

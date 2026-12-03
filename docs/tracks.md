@@ -60,6 +60,7 @@ type Track struct {
     Components map[string]string    // provision files added or replaced
     Guest      guest.Config         // the track's own guest settings, every start
     BrokerMode string               // "server" (default) or "proxy": a new sandbox's mode without --broker
+    Options    []jig.Option         // global options, each offering more providers (below)
 }
 ```
 
@@ -259,6 +260,7 @@ jig.ProviderCLI{
     Status:   func(s jig.Settings) string { ... },  // "" if not logged in
     Forgotten: func(s jig.Settings) string { return "forgotten" },
     Broker:   func(s jig.Settings) providers.Provider { ... }, // nil if off
+    Tools:    []jig.Tool{{"example", "Example's own login", "brew install example"}}, // setup checks for them
 }
 ```
 
@@ -277,6 +279,35 @@ jig.ProviderCLI{
 
 `jig/login_claude.go` is the smallest example; `login_gitlab.go` reads
 the user's own CLI login.
+
+### Providers behind an option: `jig.Option`
+
+A provider a user should turn on knowingly each time (one still under
+review, say) goes in an option instead of `Providers`:
+
+```go
+Options: []jig.Option{{
+    Name:      "example-preview",       // --example-preview, before the command
+    Usage:     "also offer Example, which is in review",
+    Providers: []jig.ProviderCLI{exampleCLI()},
+}},
+```
+
+- Without the option, `login`, `login all`, the broker and the guest's
+  instructions leave its providers out; the usage lists them, marked
+  `only with --<option>`. `logout`, `self uninstall` and `setup` see
+  them either way: the option gates using a credential, not removing
+  it.
+- The option goes before the command (`<cli> --example-preview start
+  work`); after the command it's the command's argument. A command that
+  starts a sandbox (`create`, `start`, and those that start a stopped
+  one) passes it to the sandbox's supervisor (`JIG_OPTIONS`), so the
+  sandbox has the providers until it's started again without it.
+- The allowlist is the track's: a provider group's hosts leave it only
+  while the provider is logged in and offered. In proxy mode the network
+  policy is fixed at create, so a provider whose hosts are in the
+  allowlist works when a sandbox made without the option is started
+  with it.
 
 ## Agent
 
@@ -499,6 +530,8 @@ What a track can't change without a library change:
   `/etc/msb-jig`, `/var/lib/msb-jig`), the broker CA's subject, the
   broker's refusals ("msb-jig broker: …") and the marker of the files it
   writes. The command's name (`Track.Name`) covers the rest.
+- **Global options other than `Track.Options`**: the library parses
+  only those, and only before the command.
 - **The agent's namespace**: the agent pushes only to
   `agent/<user>/…` (`broker/policy.go`).
 - **The instructions' header** (`guest/instructions/header.md`).

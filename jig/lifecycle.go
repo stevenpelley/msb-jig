@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -211,7 +212,9 @@ func startSupervisor(name, state string) {
 	_ = os.Remove(ready)
 	self, _ := os.Executable()
 	c := exec.Command(self)
-	c.Env = append(os.Environ(), supervisorEnv+"="+name)
+	// The options given, not any in the caller's environment.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, optionsEnv+"=") })
+	c.Env = append(env, supervisorEnv+"="+name, optionsEnv+"="+optionsEnvValue())
 	c.Stdout, c.Stderr = lf, lf
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {

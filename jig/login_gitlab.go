@@ -42,6 +42,7 @@ var GitLab = ProviderCLI{
 		return "forgotten"
 	},
 	Broker: gitlabBroker,
+	Tools:  []Tool{{"glab", "GitLab with your own glab login", "brew install glab, or login gitlab --keychain"}},
 }
 
 // gitlabBroker: on once login recorded a user. JIG_GITLAB_USER (empty:

@@ -32,14 +32,57 @@ type ProviderCLI struct {
 	// Broker is the provider the settings turn on, under the JIG_*
 	// variables; nil if it's off.
 	Broker func(s Settings) providers.Provider
+	// Tools are the programs on the Mac its login uses, which setup
+	// checks for.
+	Tools []Tool
 }
 
+// Tool is a program on the Mac a provider's login uses.
+type Tool struct {
+	Bin string // its command, looked up on PATH
+	Why string // what the login uses it for
+	Fix string // how to install it, or do without
+}
+
+// cliProviders are the providers on offer: the track's, and those of the
+// options given (Track.Options).
 func cliProviders() []ProviderCLI {
-	return track.Providers
+	ps := slices.Clone(track.Providers)
+	for _, o := range track.Options {
+		if optionsGiven[o.Name] {
+			ps = append(ps, o.Providers...)
+		}
+	}
+	return ps
+}
+
+// allProviders are every provider the track has, with or without its
+// option: logout and self uninstall forget them all, and setup checks
+// their tools.
+func allProviders() []ProviderCLI {
+	ps := slices.Clone(track.Providers)
+	for _, o := range track.Options {
+		ps = append(ps, o.Providers...)
+	}
+	return ps
+}
+
+// providerOption is the option that offers the provider named, or "" if
+// none does.
+func providerOption(name string) string {
+	for _, o := range track.Options {
+		if _, ok := providerNamed(o.Providers, name); ok {
+			return o.Name
+		}
+	}
+	return ""
 }
 
 func cliProviderNamed(name string) (ProviderCLI, bool) {
-	ps := cliProviders()
+	return providerNamed(cliProviders(), name)
+}
+
+func providerNamed(ps []ProviderCLI, name string) (ProviderCLI, bool) {
 	i := slices.IndexFunc(ps, func(p ProviderCLI) bool { return p.Name == name })
 	if i < 0 {
 		return ProviderCLI{}, false
@@ -86,6 +129,9 @@ func login(args []string) {
 	default:
 		p, ok := cliProviderNamed(args[0])
 		if !ok {
+			if o := providerOption(args[0]); o != "" {
+				fail("%s is offered only with --%s: %s --%s login %s", args[0], o, cli(), o, strings.Join(args, " "))
+			}
 			usage()
 		}
 		p.Login(args[1:])
@@ -167,13 +213,15 @@ func loginStatus() {
 }
 
 // logout forgets a provider: the settings, and its Keychain item. It
-// leaves the user's own logins alone (glab's, AWS's SSO session).
+// leaves the user's own logins alone (glab's, AWS's SSO session). It
+// takes every provider, whatever the options: they gate the use of a
+// credential, not its removal.
 func logout(args []string) {
-	ps := cliProviders()
+	ps := allProviders()
 	if len(args) > 0 {
 		ps = nil
 		for _, a := range args {
-			p, ok := cliProviderNamed(a)
+			p, ok := providerNamed(allProviders(), a)
 			if !ok {
 				usage()
 			}
@@ -192,10 +240,11 @@ func logout(args []string) {
 	fmt.Println("running sandboxes keep the old setting until they stop")
 }
 
-// keychainItems are the providers' Keychain items.
+// keychainItems are every provider's Keychain items, whatever the
+// options.
 func keychainItems() []string {
 	var out []string
-	for _, p := range cliProviders() {
+	for _, p := range allProviders() {
 		if p.Keychain != "" {
 			out = append(out, KeychainItem(p.Keychain))
 		}

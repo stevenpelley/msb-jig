@@ -26,6 +26,7 @@ var Claude = ProviderCLI{
 		return "token removed from the Keychain; revoke it at claude.ai, Settings, Claude Code, if you're done with it"
 	},
 	Broker: claudeBroker,
+	Tools:  []Tool{{"claude", "claude setup-token makes the Claude token", "https://claude.com/claude-code"}},
 }
 
 // claudeBroker: on while the Keychain item exists.
