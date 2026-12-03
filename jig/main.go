@@ -13,15 +13,17 @@ package jig
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/stevenpelley/msb-jig/allowlist"
 )
 
-// providerUsage are the providers' login lines.
+// providerUsage are the providers' login lines: every provider's, those
+// an option offers marked with it.
 func providerUsage() string {
 	var b strings.Builder
-	for _, p := range cliProviders() {
+	write := func(p ProviderCLI, option string) {
 		u := p.Usage
 		if u == "" {
 			u = "login " + p.Name + "\n"
@@ -31,14 +33,46 @@ func providerUsage() string {
 				b.WriteString("  " + line)
 			}
 		}
+		if option != "" {
+			b.WriteString("                          only with --" + option + "\n")
+		}
+	}
+	for _, p := range track.Providers {
+		write(p, "")
+	}
+	for _, o := range track.Options {
+		for _, p := range o.Providers {
+			write(p, o.Name)
+		}
 	}
 	return b.String()
 }
 
+// optionUsage is the usage's first line's options, and their section.
+func optionUsage() (synopsis, section string) {
+	if len(track.Options) == 0 {
+		return "", ""
+	}
+	var b strings.Builder
+	b.WriteString("\nOptions, before the command; a command that starts a sandbox passes them to it:\n")
+	for _, o := range track.Options {
+		var names []string
+		for _, p := range o.Providers {
+			names = append(names, p.Name)
+		}
+		b.WriteString("  " + pad("--"+o.Name, 24) + strings.TrimSuffix(o.Usage, "\n") + "\n")
+		if len(names) > 0 {
+			b.WriteString("                          (offers " + strings.Join(names, ", ") + ")\n")
+		}
+	}
+	return " [--<option>...]", b.String()
+}
+
 func usage() {
 	ag, ed, c := agentCmd(), track.Editor.Name(), cli()
-	fmt.Fprintln(os.Stderr, `usage: `+c+` <command> ...
-
+	optSynopsis, optSection := optionUsage()
+	fmt.Fprintln(os.Stderr, `usage: `+c+optSynopsis+` <command> ...
+`+optSection+`
 Sandboxes. Make one with create; the commands that use it start it if
 it's stopped. Where msb has a command of the same name, ours does the
 same, and also runs the sandbox's broker:
@@ -122,18 +156,70 @@ func pad(s string, n int) string {
 // runs the same executable with it set, instead of a command of its own.
 const supervisorEnv = "JIG_SUPERVISOR"
 
+// optionsEnv is the options start was given (Track.Options), comma
+// separated, for the supervisor it runs. Only the supervisor reads it.
+const optionsEnv = "JIG_OPTIONS"
+
+// optionsGiven are the track's options on the command line, or, in the
+// supervisor, in optionsEnv.
+var optionsGiven = map[string]bool{}
+
+// parseOptions takes the track's options from the start of the command
+// line, and returns them and the rest. Anything else ends them: the
+// options of a command, and the arguments it passes on (to the agent,
+// ssh's command), are its own.
+func parseOptions(args []string) (map[string]bool, []string) {
+	given := map[string]bool{}
+	for len(args) > 0 {
+		name, ok := strings.CutPrefix(args[0], "--")
+		if !ok || !slices.ContainsFunc(track.Options, func(o Option) bool { return o.Name == name }) {
+			break
+		}
+		given[name] = true
+		args = args[1:]
+	}
+	return given, args
+}
+
+// parseOptionsEnv reads optionsEnv, keeping the track's options only.
+func parseOptionsEnv(v string) map[string]bool {
+	given := map[string]bool{}
+	for _, name := range strings.Split(v, ",") {
+		if slices.ContainsFunc(track.Options, func(o Option) bool { return o.Name == name }) {
+			given[name] = true
+		}
+	}
+	return given
+}
+
+// optionsEnvValue is optionsEnv's value for the options given, in the
+// track's order.
+func optionsEnvValue() string {
+	var names []string
+	for _, o := range track.Options {
+		if optionsGiven[o.Name] {
+			names = append(names, o.Name)
+		}
+	}
+	return strings.Join(names, ",")
+}
+
 // Main runs the command line for track t.
 func Main(t Track) {
 	track = t.withDefaults()
 	if name := os.Getenv(supervisorEnv); name != "" {
+		optionsGiven = parseOptionsEnv(os.Getenv(optionsEnv))
 		os.Unsetenv(supervisorEnv)
+		os.Unsetenv(optionsEnv)
 		run(name, sandboxState(name))
 		return
 	}
-	if len(os.Args) < 2 {
+	var rest []string
+	optionsGiven, rest = parseOptions(os.Args[1:])
+	if len(rest) < 1 {
 		usage()
 	}
-	cmd, args := os.Args[1], os.Args[2:]
+	cmd, args := rest[0], rest[1:]
 	switch {
 	case cmd == track.Editor.Name():
 		cmd = "editor"

@@ -54,6 +54,7 @@ var GitHub = ProviderCLI{
 		return "forgotten"
 	},
 	Broker: githubBroker,
+	Tools:  []Tool{{"gh", "GitHub with your own gh login", "brew install gh, or login github --keychain"}},
 }
 
 // githubBroker: on once login recorded a user. JIG_GITHUB_USER (empty:

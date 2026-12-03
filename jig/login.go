@@ -49,12 +49,20 @@ func setup() {
 		fmt.Printf("  ok       %-6s the editor\n", track.Editor.Name())
 	}
 	ok = ok && edErr == nil
-	fmt.Println("optional, for login:")
-	need("glab", "GitLab with your own glab login", "brew install glab, or login gitlab --keychain")
-	need("gh", "GitHub with your own gh login", "brew install gh, or login github --keychain")
-	need("claude", "claude setup-token makes the Claude token", "https://claude.com/claude-code")
-	need("aws", "AWS SSO login", "brew install awscli")
-	need("uv", "runs AWS's MCP proxy", "brew install uv")
+	// The providers' tools (ProviderCLI.Tools), whatever the options.
+	seen := map[string]bool{}
+	for _, p := range allProviders() {
+		for _, t := range p.Tools {
+			if seen[t.Bin] {
+				continue
+			}
+			if len(seen) == 0 {
+				fmt.Println("optional, for login:")
+			}
+			seen[t.Bin] = true
+			need(t.Bin, t.Why, t.Fix)
+		}
+	}
 
 	root := stateRoot()
 	if err := os.MkdirAll(root, 0o700); err != nil {

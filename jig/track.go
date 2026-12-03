@@ -60,6 +60,30 @@ type Track struct {
 	// JIG_BROKER_MODE says otherwise: "server" or "proxy"
 	// (jig/brokermode.go). Empty: server.
 	BrokerMode string
+	// Options are the command's global options, each offering more
+	// providers (Option).
+	Options []Option
+}
+
+// Option is a global option of the track's command, --<Name> before the
+// command (<Name> --<option> login, say), that offers more providers: ones
+// a user should turn on knowingly, each time. Without it login, the
+// usage's provider list and the broker leave them out; logout and self
+// uninstall forget them either way. A command that starts a sandbox passes it
+// to the sandbox's supervisor, so a sandbox has them while it runs, until it's
+// started again without it. Their hosts in the allowlist are the track's
+// choice: a provider's group there is dropped only once it's logged in
+// and offered.
+type Option struct {
+	// Name is the option without its dashes: lowercase letters, digits
+	// and dashes, starting with a letter.
+	Name string
+	// Usage is what it does, for the usage: one line, or more indented by
+	// 24 spaces.
+	Usage string
+	// Providers are offered only with it, after the track's own
+	// (Track.Providers) in login all.
+	Providers []ProviderCLI
 }
 
 // cli is the track's command name (Track.Name), for messages.
@@ -115,7 +139,36 @@ func (t Track) withDefaults() Track {
 	if err := t.Guest.Validate(); err != nil {
 		fail("the track's guest settings: %v", err)
 	}
+	if err := checkOptions(t); err != nil {
+		fail("the track's %v (jig.Track)", err)
+	}
 	return t
+}
+
+// checkOptions checks the track's options: valid, distinct names, and no
+// provider twice among them and the track's own.
+func checkOptions(t Track) error {
+	names := map[string]bool{}
+	for _, p := range t.Providers {
+		names[p.Name] = true
+	}
+	opts := map[string]bool{}
+	for _, o := range t.Options {
+		if !trackNameRE.MatchString(o.Name) {
+			return fmt.Errorf("option %q: want lowercase letters, digits and dashes, starting with a letter", o.Name)
+		}
+		if opts[o.Name] {
+			return fmt.Errorf("option %q is there twice", o.Name)
+		}
+		opts[o.Name] = true
+		for _, p := range o.Providers {
+			if names[p.Name] {
+				return fmt.Errorf("provider %q is there twice (option --%s)", p.Name, o.Name)
+			}
+			names[p.Name] = true
+		}
+	}
+	return nil
 }
 
 // trackNameRE is what Track.Name takes: it goes into file names, image
