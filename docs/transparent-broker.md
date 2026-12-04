@@ -368,6 +368,10 @@ keeps the guardrails easy to find.
 The library keeps the route table and the checks as the unit of review.
 The YAML is a second way to write a table, not a second engine.
 
+`cedar-plugins.md` designs the same split with Cedar in place of CEL:
+the decoders and lookups become a plugin per service, the rules become
+Cedar policies.
+
 ## Both modes, chosen at create (the plan, 2026-11-24)
 
 Keep the broker as a server (today's mode) and add the CONNECT proxy as a

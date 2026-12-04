@@ -85,6 +85,7 @@ on OpenShell; a provider profile can't hold them.
    airlock's TOML and agentcage's Wasm inspectors split it the same way.
    Cedar could decide on facts the checks look up ("may the agent do
    `pr.create` on this resource?"), but CEL beside a route reads better.
+   `cedar-plugins.md` designs the Cedar version.
 2. **One vocabulary of operations across services.** The routes' `Op`
    names (`pr.create`, `pr.note`, `pr.merge`, `git.push`, `branch.delete`)
    already mean the same on GitHub and GitLab, and `policy.go` holds the
