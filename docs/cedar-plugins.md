@@ -170,9 +170,78 @@ decision, not part of `Translate`, which only produces facts.
 - **Cedar against CEL.** Cedar brings schema validation, its analysis
   tools and action groups as vocabulary; it loses CEL's string functions
   (point 2 above). Both keep the decoders and lookups in reviewed Go.
-- **On OpenShell.** *Unverified* whether its supervisor middleware can add
-  entities and actions to its Cedar request; if it can't, these checks
-  stay in our middleware, as `rule-library.md` says.
+- **On OpenShell.** Its middleware can't add facts to its Cedar request
+  (below, checked 2026-12-04), so on OpenShell these checks stay
+  middleware that denies, as `rule-library.md` says.
+
+## OpenShell's plans (checked 2026-12-04)
+
+*From OpenShell's issues, pull requests and RFCs on 2026-12-04; its
+GitHub Discussions mention nothing about Cedar. Cedar there is in
+development builds only and moving quickly, so recheck before relying on
+any of this.*
+
+**Nothing planned matches these plugins.** Their Cedar work:
+
+- **RFC 0020** (Cedar as an alternate sandbox policy language, PR #4564)
+  has been in review since October. Its implementation (#5006) is merged
+  into development builds only. Before Cedar reaches stable builds they
+  want the open questions that change the schema decided, since schema
+  changes break policy authors, and the policy prover extended to Cedar
+  through Cedar's symbolic compiler (`cedar symcc`).
+- **#6088** (opened 2026-11-30): a Cedar policy for the whole gateway,
+  composed with each sandbox's own, and single policies added or removed
+  by `@id`.
+- **#5996** (open): GraphQL arguments and nested fields. It changes the
+  YAML and Rego path; neither Cedar schema file is among its files.
+- **The reason they adopted Cedar is analysis.** The policy working
+  group's parent issue (#4474) puts decidable analysis first: checking
+  automatically whether one policy grants only a subset of another.
+- **Their Cedar is a fork,** `ai-openshell/cedar`, where the Cedar team
+  built `like` matching by segment (upstream proposal cedar-policy/rfcs#115).
+
+**Three things come close:**
+
+1. **Dogwood's "information providers".** RFC 0020 names Dogwood as where
+   Cedar leads next. Dogwood extends Cedar with conditions over a history
+   of events and with information providers, which its README describes as
+   "computed facts (Rhai scripts) injected at evaluation time as guardrail
+   context fields"; with its `net` feature a script can call `http_get`.
+   That is close to the plugin here. OpenShell's open question about
+   Dogwood is which history-based policies come first (approval-gated
+   calls, rate limits, session windows), not lookups.
+2. **Booleans computed outside Cedar.** Cedar has no "any member of a set
+   matches". The Cedar team suggested computing such conditions outside
+   Cedar and telling the analyzer how the booleans relate
+   (cedar-policy/cedar#2511). RFC 0020 lists it as an open question: "That
+   trades some analyzability for coverage, and needs a decision." A
+   looked-up fact is the same trade.
+3. **A hook before the decision.** RFC 0009 (supervisor middleware) lists
+   "pre-policy classification" among possible future phases, out of scope
+   for v1. A plugin that produces facts would have to run there.
+
+**Two choices work against plugins:**
+
+1. **Every fact visible to Cedar's analysis.** They extended `like`
+   rather than match globs outside Cedar, which RFC 0020 says would make
+   those conditions "opaque to Cedar's analysis, which defeats the
+   purpose." A fact looked up from GitHub is opaque the same way;
+   acceptable to them only if the analyzer treats it as an unknown input.
+2. **Middleware sits after the decision, without the credential.** It
+   runs once the request is admitted by policy and before credentials are
+   injected, and it "never receives OpenShell-managed upstream
+   credentials". It can deny, and it emits string metadata that nothing in
+   the policy reads. The only credential-visible hook planned is a built-in
+   one for request signing (`openshell/sigv4`; #6121 proposes an interface
+   for more signers). RFC 0020 rejected Cedar in middleware as "a second
+   layer" after the network decision.
+
+**For us:** on OpenShell our GitHub checks would be middleware that
+denies, with a credential of its own for lookups, and their results
+invisible to policy. A hook before the decision and a decision on #2511
+would change that; neither is planned. The useful contribution upstream is
+a comment on RFC 0020's #2511 question, with lookups from the provider as
+the case.
 
 ## Sources
 
@@ -180,3 +249,11 @@ decision, not part of `Translate`, which only produces facts.
   https://github.com/ai-openshell/openshell/blob/main/crates/openshell-policy-cedar-schema/schema/sandbox.cedarschema
 - cedar-go: https://github.com/cedar-policy/cedar-go (README, `x/exp/schema/`)
 - Cedar: https://docs.cedarpolicy.com/ (schemas, entity tags, validation)
+- OpenShell (2026-12-04): RFC 0020,
+  https://github.com/ai-openshell/openshell/pull/4564; issues #4411,
+  #4474, #6088, #6121; PR #5996; RFC 0009,
+  `rfc/0009-supervisor-middleware/README.md`
+- Cedar: https://github.com/cedar-policy/cedar/issues/2511,
+  https://github.com/cedar-policy/cedar/issues/2512,
+  https://github.com/cedar-policy/rfcs/pull/115
+- Dogwood: https://github.com/dogwood-policy/dogwood (README)
