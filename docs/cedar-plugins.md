@@ -243,6 +243,84 @@ would change that; neither is planned. The useful contribution upstream is
 a comment on RFC 0020's #2511 question, with lookups from the provider as
 the case.
 
+## Dogwood (checked 2026-12-04)
+
+*From Dogwood's README, its guide (information providers, the provider
+schema, the API), `engine.rs`, its issues, the local engine's README, and
+crates.io, on 2026-12-04. Nothing was run.*
+
+**The closest existing design, but not one to adopt.** Dogwood is Cedar
+plus conditions over a history of events (`formerly within 1h`, `since`,
+counts) and information providers, all lowered to plain Cedar whose
+`context` fields Dogwood fills at decision time. Amazon's copyright,
+Apache-2.0, created July 2026, about 550 stars, with a Lean formal
+specification. The repository is a read-only mirror of Amazon's internal
+development: issues and feature requests aren't accepted (requests for
+TypeScript and Python bindings were closed on that ground). Three engines:
+
+- the reference interpreter in the main repository, "**NOT** intended for
+  production use";
+- `dogwood-local-engine`, which keeps the history durably on disk, with a
+  demo server on Unix sockets;
+- the engine behind Amazon Bedrock AgentCore's temporal policies.
+
+Both Rust crates are on crates.io (`dogwood-language` 1.2.1,
+`dogwood-local-engine` 1.2.0).
+
+**How a provider works.** A policy calls it like a function, here with
+an argument the broker would have to put in the context:
+
+```text
+when { GitHub::PrHead(context.pr).agent_ns == principal.login }
+```
+
+Lowering replaces the call with `context.providers.<id>` and adds the
+provider's declared output type to the Cedar schema, so policies validate
+as usual. A provider is a sandboxed Rhai script, or declared without an
+implementation so that the caller's code supplies the value through
+`ProviderResolver::resolve(name, args)`; the guide names that for "a
+service call, a model, a database lookup". Scripts reach the network
+only through `http_get`, behind a feature flag, and it speaks only
+`http://` (no TLS), so a GitHub lookup would be a resolver.
+
+**Where it doesn't fit:**
+
+1. **Every provider runs for every decision,** including requests no
+   policy that uses it applies to; Dogwood doesn't work out which
+   policies could match first. A GitHub lookup on every request is what
+   our selectors avoid.
+2. **Providers must be pure.** Implementations may cache, skip or repeat
+   them, and replaying a trace assumes the same answers. A PR's head
+   branch is stable, but a lookup isn't pure in that sense.
+3. **A provider error is undefined behavior.** The reference interpreter
+   happens to deny, but Dogwood says not to rely on it. Our design denies
+   in Go before Cedar runs.
+4. **Providers return context records, not entities,** and Dogwood hands
+   Cedar an empty entity set. The owner hierarchy (`resource in
+   GitHub::Owner::"..."`) and the mapping to actions still need our code.
+5. **Arguments are values already in the request.** Parsing pkt-line and
+   GraphQL still comes first, in our decoders.
+6. **Rust, where we're Go.** Using it means a separate process, or the
+   same pattern built over cedar-go.
+
+**Worth taking:**
+
+- **The pattern:** facts computed outside Cedar become typed `context`
+  fields declared in the schema. It's the trade OpenShell's #2511 question
+  weighs, with an Amazon-backed precedent.
+- **Its rules for provider output:**
+  - outputs have declared types;
+  - an output that doesn't match its type is denied before Cedar sees it;
+  - enum outputs, so an unexpected value is denied;
+  - a default for a missing value is chosen by which policies read it:
+    one that disables a `permit` fails closed, one that disables a
+    `forbid` lets the request through (point 3 of "Where Cedar sets the
+    boundary").
+- **History-based rules, later:** "at most N pushes an hour", or
+  "`pr.update` only on a PR this agent created", which could replace the
+  head-branch lookup with history the broker records, if it keeps that
+  history durably.
+
 ## Sources
 
 - OpenShell's Cedar schema:
@@ -256,4 +334,7 @@ the case.
 - Cedar: https://github.com/cedar-policy/cedar/issues/2511,
   https://github.com/cedar-policy/cedar/issues/2512,
   https://github.com/cedar-policy/rfcs/pull/115
-- Dogwood: https://github.com/dogwood-policy/dogwood (README)
+- Dogwood (2026-12-04): https://github.com/dogwood-policy/dogwood (README;
+  `dogwood-docs/guide/` pages 00, 05, 07, 10; `dogwood-language/src/engine.rs`;
+  issues #9, #10, #11, #15); https://github.com/dogwood-policy/dogwood-local-engine
+  (README); crates.io `dogwood-language`, `dogwood-local-engine`
