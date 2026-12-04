@@ -18,6 +18,9 @@ is the reason the harness uses a VM at all, so this rules it out for now.
 - The project moved to the `ai-openshell` organization, with a governance
   document that commits to vendor neutrality, and stable releases every
   Tuesday (RFC 0014). An easier sell to management than microsandbox.
+  Since then (seen 2026-12-04) its README says it's part of the CNCF;
+  its file headers still read NVIDIA, and its roadmap is still an
+  NVIDIA project board.
 - It's built for automated agents: a central gateway, a Kubernetes
   driver, SPIFFE identities, audit records, OCSF logs.
 - Supervisor middleware looked like microsandbox's outbound proxy, the
@@ -33,6 +36,13 @@ gives the broker:
 | Sees all of the sandbox's egress | CONNECT or SOCKS outbound proxy | `https_proxy` with `proxy_ca_bundle`: the supervisor chains policy-approved connections through an upstream proxy and trusts one that re-signs certificates. Our existing CONNECT broker could be that proxy with little change. It's set per gateway, not per sandbox. |
 | Route rules, receive-pack ref checks, fetching a PR before an update | Our code, after it terminates TLS | **Supervisor middleware**: a gRPC service called for each HTTP request after OpenShell terminates TLS and policy allows it. It gets method, path, headers and a streamed body, plus `sandbox_id` and the calling binary, and can allow, deny or change the request. It fails closed. |
 | Injects the credential | Our code | **Providers** only. Middleware runs before injection and can't see or set credential headers. There are profiles for GitHub (including GitHub App tokens), AWS SigV4 with STS, and Anthropic and Claude Code; GitLab would need a custom profile. |
+
+Its own network policy is coarser than the broker's (checked 2026-12-04,
+`rule-library.md`): provider profiles such as `providers/github.yaml`
+allow reads by host, method and path (GitHub's is read-only, pushes
+denied by omission), and Cedar policies, in development builds only, see
+method, path, query and GraphQL fields, but nothing looks a pull request
+up or reads a push's refs. Our checks would be middleware, not a profile.
 
 Caveats: middleware gets no body for a compressed request (whether git
 compresses push bodies is *unverified*); its API is "still evolving" (the
@@ -201,5 +211,7 @@ proxy filtering Docker API calls (no bind mounts outside the workspace, no
   (init drop-ins); `crates/openshell-driver-docker/src/lib.rs` (container
   settings); RFC 0012 (isolation backend, network mediation)
 - v0.1.10 release notes; issues #113 and #4970
+- 2026-12-04: the README (CNCF), `providers/github.yaml`,
+  https://docs.nvidia.com/openshell/how-it-works/policies/cedar
 - Sysbox: `docs/user-guide/dind.md`, `security.md`, `limitations.md`,
   `docs/distro-compat.md`
