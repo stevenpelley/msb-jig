@@ -77,9 +77,10 @@ Sandboxes. Make one with create; the commands that use it start it if
 it's stopped. Where msb has a command of the same name, ours does the
 same, and also runs the sandbox's broker:
   create <name> [-v <host>:<guest>:ro|rw]... [-engine docker|podman]
-                          create the sandbox and start it. -v mounts a Mac folder
-                          as msb create -v does, all three parts required: <host>
-                          starts with / or ., <guest> is under /mnt. Every sandbox
+                          create the sandbox and start it, as jig.yaml says (below).
+                          -v mounts a Mac folder as msb create -v does, all three
+                          parts required: <host> starts with / or ., <guest> is
+                          under /mnt; it adds to jig.yaml's volumes. Every sandbox
                           also has ~/.`+c+`/<name>/share at /mnt/host (and ~/host).
                           -engine builds its image with that engine (JIG_ENGINE)
   start <name>            start it and its broker, in the background
@@ -98,12 +99,19 @@ Setting up:
                           log in with the defaults; a failed login doesn't stop the rest
 `+providerUsage()+`  logout [<provider>...]  forget them (all, if none named)
   build [-f <Dockerfile> [<context>]] [-engine docker|podman]
-                          build the image new sandboxes start from: the base (git,
-                          Docker, `+ag+`...), then your Dockerfile on it, which starts
-                          ARG JIG_BASE and FROM ${JIG_BASE}. The Dockerfile is
-                          recorded: each create builds it again (from the cache).
-                          Without -f, the base alone. A sandbox keeps the image it
-                          was created from
+                          build the image new sandboxes start from, as create does:
+                          the base (git, Docker, `+ag+`...), then jig.yaml's image.
+                          -f builds that Dockerfile on the base instead, once (not
+                          recorded). A sandbox keeps the image it was created from
+
+jig.yaml, what create and build use: ./jig.yaml, then ~/.`+c+`/jig.yaml; the
+local file's settings win, and flags win over both. Relative paths are the file's:
+  volumes:                - <host>:<guest>:ro|rw, as -v takes them; the two files'
+                          lists combine (the local file's wins for one <guest>)
+  engine: docker|podman   the engine that builds the image
+  image:                  your Dockerfile, which starts ARG JIG_BASE and FROM
+    dockerfile: <path>    ${JIG_BASE}, put on the base image for every new sandbox
+    context: <dir>        (default: its folder); image: {} for the base alone
 
 When something's wrong:
   denied <name>           hosts the sandbox was refused, most recent first
@@ -261,7 +269,10 @@ func Main(t Track) {
 		if engine != "" {
 			os.Setenv("JIG_ENGINE", engine) // newSandboxImage reads it
 		}
-		create(name, specs)
+		migrateImageSettings()
+		c := loadJigConfig()
+		configEngine(engine, c)
+		create(name, c, specs)
 	case "rm":
 		name, force, err := rmArgs(args)
 		if err != nil {

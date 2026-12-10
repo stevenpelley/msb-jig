@@ -37,8 +37,8 @@ import (
 //     $JIG_BASE, passed as a build argument).
 //
 // It loads the result into microsandbox's image cache (msb load) unless
-// it's there already, and records it in settings.json, with your
-// Dockerfile, which later builds use too. A first start runs only what
+// it's there already, and records it in settings.json. Your Dockerfile
+// is jig.yaml's image (config.go). A first start runs only what
 // the image doesn't have (firstComponents): the broker's CA and settings.
 // JIG_PLAIN_IMAGE=1 (or JIG_IMAGE) creates a sandbox from another image
 // instead, such as plain Ubuntu (baseImage), with everything installed at
@@ -64,13 +64,14 @@ func sandboxImage() (ref string, local bool) {
 	return baseImage(), false
 }
 
-// build builds the image new sandboxes start from, and records your
-// Dockerfile (or none) for the builds at create.
+// build builds the image new sandboxes start from: jig.yaml's (the
+// base image, then its Dockerfile), or with -f another Dockerfile on the
+// base, once (not recorded: the next create builds jig.yaml's again).
 func build(args []string) {
 	fs := flag.NewFlagSet("build", flag.ExitOnError)
 	fs.Usage = usage
-	file := fs.String("f", "", "your Dockerfile, FROM $JIG_BASE (default: the base image alone)")
-	engine := fs.String("engine", "", "docker or podman (default: the first of them that is installed and answers `info`, docker first)")
+	file := fs.String("f", "", "a Dockerfile, FROM $JIG_BASE (default: jig.yaml's image)")
+	engine := fs.String("engine", "", "docker or podman (default: jig.yaml's, else the first of them that is installed and answers `info`, docker first)")
 	_ = fs.Parse(args)
 	ctxDir := filepath.Dir(*file)
 	switch {
@@ -79,24 +80,28 @@ func build(args []string) {
 	case fs.NArg() != 0:
 		usage()
 	}
+	migrateImageSettings()
+	c := loadJigConfig()
+	configEngine(*engine, c)
 	e := imageEngine(*engine)
 	if e == "" {
 		fail("neither docker nor podman is installed")
 	}
-	s := LoadSettings()
+	df, dctx := c.Dockerfile, c.Context
 	if *file != "" {
 		f, err1 := filepath.Abs(*file)
-		c, err2 := filepath.Abs(ctxDir)
+		d, err2 := filepath.Abs(ctxDir)
 		if err := errors.Join(err1, err2); err != nil {
 			fail("%v", err)
 		}
-		s.ImageFile, s.ImageContext = f, c
-	} else {
-		s.ImageFile, s.ImageContext = "", ""
+		df, dctx = f, d
 	}
-	SaveSettings(s)
-	tag := buildImage(e, s.ImageFile, s.ImageContext)
-	fmt.Printf("new sandboxes start from %s, built again (from the cache) when created\n(an existing sandbox keeps its image: %s rm <name>, then create, to move it)\n", tag, cli())
+	tag := buildImage(e, df, dctx)
+	what := "jig.yaml's image"
+	if *file != "" {
+		what = *file + ", not recorded: the next create builds jig.yaml's image"
+	}
+	fmt.Printf("built %s (%s)\n(an existing sandbox keeps its image: %s rm <name>, then create, to move it)\n", tag, what, cli())
 }
 
 // newSandboxImage readies the image for a sandbox about to be created, and
@@ -125,18 +130,18 @@ func newSandboxImage(name string) {
 		fail("a new sandbox's image is built on the Mac with Docker or Podman, and neither is installed:\n" +
 			"install one, or set JIG_PLAIN_IMAGE=1 to install everything in the guest at its first start (minutes)")
 	}
-	s := LoadSettings()
-	if s.ImageFile != "" {
-		if _, err := os.Stat(s.ImageFile); err != nil {
-			fail("your Dockerfile %s: %v\n(%s build, without -f, to build the base image alone)", s.ImageFile, err, cli())
+	c := loadJigConfig()
+	if c.Dockerfile != "" {
+		if _, err := os.Stat(c.Dockerfile); err != nil {
+			fail("your Dockerfile %s (jig.yaml's image, in %s): %v", c.Dockerfile, strings.Join(c.Files, " or "), err)
 		}
 	}
 	what := "the base image"
-	if s.ImageFile != "" {
-		what = "the base image and " + s.ImageFile
+	if c.Dockerfile != "" {
+		what = "the base image and " + c.Dockerfile
 	}
 	fmt.Printf("building %s's image with %s: %s (from the cache when nothing changed)\n", name, e, what)
-	os.Setenv("JIG_IMAGE", buildImage(e, s.ImageFile, s.ImageContext))
+	os.Setenv("JIG_IMAGE", buildImage(e, c.Dockerfile, c.Context))
 }
 
 // imageEngine is the engine to build with: the one named, else JIG_ENGINE
