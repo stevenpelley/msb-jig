@@ -30,6 +30,9 @@ import (
 //     relative to the file's folder). The local file's, if it has one, else
 //     the user's; neither: the base image alone. build -f builds another
 //     once, without recording it.
+////   - agent_login: broker or sandbox, who holds the agent's model
+//     credential (agentlogin.go); sandbox for Claude Code's Remote
+//     Control.
 //
 // Unknown keys are refused, so a misspelled one isn't ignored. What
 // create reads is fixed for the sandbox it makes (mounts.json,
@@ -45,6 +48,8 @@ const configName = "jig.yaml"
 type jigConfig struct {
 	Mounts []Mount
 	Engine string
+	// AgentLogin is broker, sandbox or "" (agentlogin.go).
+	AgentLogin string
 	// Dockerfile and Context are the user's image (build -f's), absolute;
 	// "" for the base image alone.
 	Dockerfile, Context string
@@ -54,9 +59,10 @@ type jigConfig struct {
 
 // configFile is one jig.yaml as written.
 type configFile struct {
-	Volumes []string `yaml:"volumes"`
-	Engine  string   `yaml:"engine"`
-	Image   *struct {
+	Volumes    []string `yaml:"volumes"`
+	Engine     string   `yaml:"engine"`
+	AgentLogin string   `yaml:"agent_login"`
+	Image      *struct {
 		Dockerfile string `yaml:"dockerfile"`
 		Context    string `yaml:"context"`
 	} `yaml:"image"`
@@ -152,6 +158,12 @@ func (c *jigConfig) apply(path string, f *configFile) error {
 			return fmt.Errorf("engine: docker or podman, not %q", f.Engine)
 		}
 		c.Engine = f.Engine
+	}
+	if f.AgentLogin != "" {
+		if f.AgentLogin != loginBroker && f.AgentLogin != loginSandbox {
+			return fmt.Errorf("agent_login: broker or sandbox, not %q", f.AgentLogin)
+		}
+		c.AgentLogin = f.AgentLogin
 	}
 	if f.Image != nil {
 		if f.Image.Dockerfile == "" {

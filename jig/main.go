@@ -112,6 +112,11 @@ local file's settings win, and flags win over both. Relative paths are the file'
   image:                  your Dockerfile, which starts ARG JIG_BASE and FROM
     dockerfile: <path>    ${JIG_BASE}, put on the base image for every new sandbox
     context: <dir>        (default: its folder); image: {} for the base alone
+  agent_login: broker|sandbox
+                          who holds the agent's model credential: the broker (`+c+`
+                          login) or the agent, signing in inside the sandbox (for
+                          Claude Code, /login: what Remote Control needs). Default:
+                          the broker if you're logged in when the sandbox starts
 
 When something's wrong:
   denied <name>           hosts the sandbox was refused, most recent first

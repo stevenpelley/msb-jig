@@ -319,6 +319,9 @@ type Agent interface {
     Guest(b providers.Config, instructions []string) guest.Config
     EditorExtensions() []string       // installed on the remote by the editor
 }
+
+// Optional: the broker provider that can hold its credential.
+type BrokeredLogin interface { LoginProvider() string }
 ```
 
 - **Components**: `components/NN-<name>.sh`, run at the image build and
@@ -333,6 +336,20 @@ type Agent interface {
   if needed and runs it from `~` with the arguments. It can't be one of
   the CLI's own commands or the editor's name (`Main` fails).
 - Its hosts (installer, sign-in) go in the track's allowlist.
+- **LoginProvider** (optional, `agent.BrokeredLogin`): the broker
+  provider that can hold its model credential (`anthropic` for Claude
+  Code). With it, a sandbox's `agent_login` in `jig.yaml` chooses: `broker`
+  (the credential from `<cli> login`, a placeholder in the guest) or
+  `sandbox` (the agent signs in inside; the provider is left out of that
+  sandbox's broker, so `Guest` sees it off and its hosts stay on the
+  allowlist). Unset: broker if logged in when the sandbox starts
+  (`jig/agentlogin.go`). Without it, the agent always signs in inside.
+  Claude Code needs `sandbox` for Remote Control: a token from `claude
+  setup-token` is inference only, and Remote Control needs the feature
+  flags `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` turns off, so its
+  `Guest` sets that only with the broker's token, and otherwise just
+  `DISABLE_AUTOUPDATER` and `DISABLE_ERROR_REPORTING` (2026-12-10, Claude
+  Code 2.1.341; Remote Control in a sandbox *unverified*).
 
 `agent.KiroCLI` is kiro-cli (`agent/70-kiro.sh`: a pinned release,
 checked by SHA-256, in `/usr/local/bin`): its instructions in

@@ -96,8 +96,10 @@ func create(name string, c jigConfig, specs []string) {
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		fail("%v", err)
 	}
+	checkAgentLogin(c.AgentLogin, brokerConfig())
 	writeMounts(state, ms)
 	writeBrokerMode(state, mode)
+	writeAgentLogin(state, c.AgentLogin)
 	startSupervisor(name, state)
 }
 
@@ -155,6 +157,8 @@ func clearSandboxState(name, state string) {
 	_ = os.Remove(mountsFile(state))
 	// And its broker's mode, by JIG_BROKER_MODE or the default.
 	_ = os.Remove(brokerModeFile(state))
+	// And who holds the agent's credential, by jig.yaml.
+	_ = os.Remove(agentLoginFile(state))
 	_ = os.Remove(proxyPortFile(state))
 	// And the broker's CA, which only that sandbox trusted: the next
 	// one gets its own, constrained to the names its mode needs.

@@ -579,7 +579,11 @@ Claude Code's telemetry (Datadog), refused because it's on no allow list.
 Since then `agent.ClaudeCode` sets
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` in every guest (no
 telemetry, error reports or auto-updates), so it stops asking; that it
-does is *unverified* on the Mac.
+does is *unverified* on the Mac. Since 2026-12-10 only in a guest whose
+Claude token the broker holds: one where Claude Code signs in itself
+(`agent_login: sandbox`, or no token on the Mac) keeps the traffic Remote
+Control needs, so Datadog may show in `denied` there again
+(`docs/tracks.md`, "Agent").
 
 Not covered: pushes and merge-request writes, LFS, UDP, and server mode
 on 0.8.2.

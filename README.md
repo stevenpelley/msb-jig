@@ -103,6 +103,8 @@ volumes:                  # as msb create -v: <host>:<guest>:ro|rw, guest under 
 engine: podman            # docker or podman; default: the first that answers
 image:                    # your Dockerfile on the base image (ARG JIG_BASE, FROM ${JIG_BASE})
   dockerfile: image/Dockerfile
+agent_login: sandbox      # the agent signs in inside (Claude: /login, for Remote Control);
+                          # broker: the credential from `<cli> login`
 ```
 
 The CLI supplements microsandbox's `msb` rather than wrapping it. Where

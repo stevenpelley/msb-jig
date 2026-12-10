@@ -113,6 +113,7 @@ func loadConfig(name, state string) config {
 	}
 	c.diskGiB, c.dockerGiB = uint32(disk), uint32(docker)
 	c.broker = brokerConfig()
+	applyAgentLogin(state, &c.broker)
 	c.cas = extraCAs()
 	c.proxy = loadBrokerMode(state) == modeProxy
 	c.broker.Proxy = c.proxy

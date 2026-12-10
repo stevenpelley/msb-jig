@@ -100,12 +100,14 @@ func TestGuestConfigProxyMode(t *testing.T) {
 }
 
 // With no provider: the base environment and the agent's own settings
-// (no nonessential traffic, the full-screen renderer), and no files or instructions. The hosts line
-// only removes the broker's names.
+// for signing in inside (the full-screen renderer, no auto-updates or
+// error reports, but nonessential traffic on, for Remote Control), and no
+// files or instructions. The hosts line only removes the broker's names.
 func TestGuestConfigNone(t *testing.T) {
 	var c config
 	g := guestConfig(c)
-	if len(g.Env) != 6 || g.Env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] != "1" || g.Env["CLAUDE_CODE_NO_FLICKER"] != "1" || len(g.Files) != 0 || len(g.Instructions) != 0 {
+	if len(g.Env) != 7 || g.Env["CLAUDE_CODE_NO_FLICKER"] != "1" || g.Env["DISABLE_AUTOUPDATER"] != "1" || g.Env["DISABLE_ERROR_REPORTING"] != "1" ||
+		len(g.Files) != 0 || len(g.Instructions) != 0 {
 		t.Errorf("%+v", g)
 	}
 	if h := hostsLine(c); strings.Contains(h, "127.0.0.1") {
