@@ -437,7 +437,7 @@ against Docker in the sandbox; the microsandbox side (`Image.Remove`,
 | `10-ca` | trusts the extra CAs (`<cli> ca`) | `update-ca-certificates` |
 | `20-base` | packages, the sandbox user | apt, `useradd` |
 | `30-sshd` | sshd (sbx only) | apt |
-| `40-git` | git, gh, glab | apt |
+| `40-git` | git, gh, glab; the gh stack extension | apt; gh-stack pinned, from its GitHub release (SHA-256 checked) |
 | `50-broker` | trusts the broker's CA | `update-ca-certificates` |
 | `60-docker` | Docker | apt |
 | `90-apply` | applies `guest.Config` | apt for `Packages` |

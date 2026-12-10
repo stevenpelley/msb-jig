@@ -115,6 +115,11 @@ func (p parts) apiRoutes(graphqlPath string) []broker.Route {
 		{Method: "POST", Path: repo + "/issues/{number}/comments", Op: "pr.note", Check: mine(gh.ExistingPR), To: api},
 		{Method: "DELETE", Path: repo + "/git/refs/heads/{branch...}", Op: "branch.delete", Check: mine(gh.DeleteBranch), To: api},
 
+		// REST: stacks of pull requests from agent branches (gh stack).
+		{Method: "POST", Path: repo + "/stacks", Op: "stack.create", Check: mine(gh.CreateStack), To: api},
+		{Method: "POST", Path: repo + "/stacks/{stack}/add", Op: "stack.update", Check: mine(gh.AddToStack), To: api},
+		{Method: "POST", Path: repo + "/stacks/{stack}/unstack", Op: "stack.update", Check: mine(gh.Unstack), To: api},
+
 		// GraphQL: queries (with Owners, about them), and the mutations
 		// listed in mutations (graphql.go); merges refused.
 		{Method: "POST", Path: graphqlPath, Op: "graphql", Check: gh.GraphQL, To: p.graphql},

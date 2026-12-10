@@ -8,6 +8,9 @@
   pull request: `gh pr create --head agent/{{.User}}/<branch> --base <target>`.
 - Only pull requests from `agent/{{.User}}/` branches can be edited, closed or
   commented on; for a stack, target the branch below.
+- `gh stack` (github/gh-stack) is installed. It can list and view any
+  stack, and create, add to or unstack stacks whose pull requests are all
+  from `agent/{{.User}}/` branches; `gh stack merge` is refused.
 - Never merge, approve or set auto-merge: a human does that.
 {{if .Owners}}- Your credential reaches only the repositories of {{.Owners}}. Other
   owners' public repositories can be cloned and read (REST, `gh api
