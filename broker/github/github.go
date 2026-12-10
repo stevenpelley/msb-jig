@@ -31,7 +31,10 @@ type Checks struct {
 // prHead fetches a pull request's head branch by number. A fork's comes
 // back as "fork:<branch>", which never passes the policy. nil if the
 // lookup failed or the number isn't a pull request.
-func (g *Checks) prHead(c *broker.Call) *string {
+func (g *Checks) prHead(c *broker.Call) *string { return g.prHeadOf(c, c.Var("number")) }
+
+// prHeadOf is prHead for pull request number in the request's repository.
+func (g *Checks) prHeadOf(c *broker.Call, number string) *string {
 	var pr struct {
 		Head struct {
 			Ref  string `json:"ref"`
@@ -45,7 +48,7 @@ func (g *Checks) prHead(c *broker.Call) *string {
 			} `json:"repo"`
 		} `json:"base"`
 	}
-	p := "/repos/" + url.PathEscape(c.Var("owner")) + "/" + url.PathEscape(c.Var("repo")) + "/pulls/" + url.PathEscape(c.Var("number"))
+	p := "/repos/" + url.PathEscape(c.Var("owner")) + "/" + url.PathEscape(c.Var("repo")) + "/pulls/" + url.PathEscape(number)
 	if !g.get(c, p, &pr) || pr.Head.Ref == "" {
 		return nil
 	}
@@ -53,6 +56,25 @@ func (g *Checks) prHead(c *broker.Call) *string {
 		return broker.Ptr("fork:" + pr.Head.Ref)
 	}
 	return broker.Ptr(pr.Head.Ref)
+}
+
+// stackPRs fetches the numbers of the pull requests in the request's
+// stack ({stack}, its number), bottom to top. nil if the lookup failed.
+func (g *Checks) stackPRs(c *broker.Call) []int {
+	var st struct {
+		PullRequests []struct {
+			Number int `json:"number"`
+		} `json:"pull_requests"`
+	}
+	p := "/repos/" + url.PathEscape(c.Var("owner")) + "/" + url.PathEscape(c.Var("repo")) + "/stacks/" + url.PathEscape(c.Var("stack"))
+	if !g.get(c, p, &st) || len(st.PullRequests) == 0 {
+		return nil
+	}
+	ns := make([]int, len(st.PullRequests))
+	for i, pr := range st.PullRequests {
+		ns[i] = pr.Number
+	}
+	return ns
 }
 
 // nodePRQuery finds the pull request behind a node: the pull request

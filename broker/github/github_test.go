@@ -47,8 +47,9 @@ func TestGitWithoutDotGit(t *testing.T) {
 	e.PushRules(t, strings.TrimSuffix(e.URL(), ".git"))
 }
 
-// fakeGitHub is api.github.com: two pull requests (1 from an agent
-// branch, 2 from a human's, 3 from a fork), their nodes, and log redirects.
+// fakeGitHub is api.github.com: pull requests (1 and 4 from agent
+// branches, 2 from a human's, 3 from a fork), their nodes, two stacks (7
+// of the agent's pull requests, 8 with a human's), and log redirects.
 type fakeGitHub struct {
 	mu   sync.Mutex
 	seen []string // "METHOD path" of forwarded requests that aren't lookups
@@ -79,7 +80,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && p == "/repos/octo/dotfiles/pulls/3":
 		_ = json.NewEncoder(w).Encode(pr("agent/alice/x", true))
 		return
-	case r.Method == http.MethodGet && p == "/repos/octo/dotfiles/pulls/9":
+	case r.Method == http.MethodGet && p == "/repos/octo/dotfiles/pulls/4":
+		_ = json.NewEncoder(w).Encode(pr("agent/alice/y", false))
+		return
+	case r.Method == http.MethodGet && p == "/repos/octo/dotfiles/stacks/7": // the agent's
+		_, _ = w.Write([]byte(`{"number":7,"pull_requests":[{"number":1},{"number":4}]}`))
+		return
+	case r.Method == http.MethodGet && p == "/repos/octo/dotfiles/stacks/8": // a human's PR in it
+		_, _ = w.Write([]byte(`{"number":8,"pull_requests":[{"number":2},{"number":1}]}`))
+		return
+	case r.Method == http.MethodGet && (p == "/repos/octo/dotfiles/pulls/9" || p == "/repos/octo/dotfiles/stacks/6"):
 		w.WriteHeader(http.StatusNotFound)
 		return
 	case r.Method == http.MethodGet && p == "/repos/octo/dotfiles/actions/jobs/5/logs":
@@ -190,6 +200,24 @@ func TestGitHubAPI(t *testing.T) {
 		{"POST", "/api/v3/repos/octo/dotfiles/keys", `{"key":"ssh-ed25519 AAA"}`, false},
 		{"POST", "/api/v3/repos/octo/dotfiles/hooks", `{"config":{"url":"https://x"}}`, false},
 		{"PUT", "/api/v3/repos/octo/dotfiles/actions/secrets/X", `{}`, false},
+		// Stacks (gh stack): reads pass; writes only on the agent's pull requests.
+		{"GET", "/api/v3/repos/octo/dotfiles/stacks?pull_request=1", "", true},
+		{"GET", "/api/v3/repos/octo/dotfiles/stacks?per_page=100&page=1", "", true},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":[1,4]}`, true},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":[1,2]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":[1,3]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":[1,9]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":[]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":["1"]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{"pull_requests":[1.5]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks", `{}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks/7/add", `{"pull_requests":[4]}`, true},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks/7/add", `{"pull_requests":[2]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks/8/add", `{"pull_requests":[4]}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks/6/add", `{"pull_requests":[4]}`, false}, // no such stack
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks/7/unstack", "", true},
+		{"POST", "/api/v3/repos/octo/dotfiles/stacks/8/unstack", "", false},
+		{"DELETE", "/api/v3/repos/octo/dotfiles/stacks/7", "", false},
 		{"POST", "/api/v3/repos/octo/dotfiles/pulls", `not json`, false},
 		{"POST", "/api/uploads/repos/octo/dotfiles/releases/1/assets", ``, false},
 		// GraphQL

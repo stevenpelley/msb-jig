@@ -3,6 +3,7 @@ package github
 import (
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/stevenpelley/msb-jig/broker"
@@ -98,6 +99,91 @@ func (g *Checks) ReviewPR(c *broker.Call) broker.Decision {
 func (g *Checks) DeleteBranch(c *broker.Call) broker.Decision {
 	g.note(c)
 	return broker.AgentBranch(g.User, c.Var("branch"))
+}
+
+// --- stacks ---
+
+// GitHub's stacked pull requests (the Stacks REST API, which gh stack
+// calls): a stack is an ordered list of pull requests, each based on the
+// one below it. The agent may make and change stacks of its own pull
+// requests only: every pull request in the stack, before and after the
+// change, is from an agent branch. Reading stacks is a plain read.
+
+// maxStack bounds the pull requests one stack write names: each is looked
+// up from GitHub.
+const maxStack = 50
+
+// stackBody reads a stack write's pull_requests: pull request numbers,
+// at least one.
+func stackBody(c *broker.Call) ([]int, broker.Decision) {
+	p, d := body(c)
+	if !d.Allow {
+		return nil, d
+	}
+	raw, ok := p["pull_requests"].([]any)
+	if !ok || len(raw) == 0 {
+		return nil, broker.Deny("a stack write names its pull requests (pull_requests: [numbers])")
+	}
+	if len(raw) > maxStack {
+		return nil, broker.Deny("at most %d pull requests in one stack write", maxStack)
+	}
+	ns := make([]int, len(raw))
+	for i, v := range raw {
+		f, ok := v.(float64)
+		if !ok || f < 1 || f != float64(int(f)) {
+			return nil, broker.Deny("pull_requests holds pull request numbers, not %v", v)
+		}
+		ns[i] = int(f)
+	}
+	return ns, broker.Allow()
+}
+
+// agentPRs allows only if every pull request numbered in ns is from an
+// agent branch of the request's repository, as GitHub reports it.
+func (g *Checks) agentPRs(c *broker.Call, ns []int) broker.Decision {
+	for _, n := range ns {
+		if d := broker.ExistingFromAgentBranch(g.User, g.prHeadOf(c, strconv.Itoa(n))); !d.Allow {
+			return broker.Deny("pull request #%d: %s", n, d.Reason)
+		}
+	}
+	return broker.Allow()
+}
+
+// CreateStack: a new stack of pull requests from agent branches.
+func (g *Checks) CreateStack(c *broker.Call) broker.Decision {
+	g.note(c)
+	ns, d := stackBody(c)
+	if !d.Allow {
+		return d
+	}
+	return g.agentPRs(c, ns)
+}
+
+// AddToStack: pull requests from agent branches, added to a stack of them.
+func (g *Checks) AddToStack(c *broker.Call) broker.Decision {
+	g.note(c)
+	ns, d := stackBody(c)
+	if !d.Allow {
+		return d
+	}
+	have := g.stackPRs(c)
+	if have == nil {
+		return broker.Deny("couldn't look up the stack's pull requests")
+	}
+	return g.agentPRs(c, append(have, ns...))
+}
+
+// Unstack: only a stack of pull requests from agent branches.
+func (g *Checks) Unstack(c *broker.Call) broker.Decision {
+	g.note(c)
+	if _, d := body(c); !d.Allow {
+		return d
+	}
+	have := g.stackPRs(c)
+	if have == nil {
+		return broker.Deny("couldn't look up the stack's pull requests")
+	}
+	return g.agentPRs(c, have)
 }
 
 // --- git ---
