@@ -399,7 +399,7 @@ Another runtime needs those behind the interface first.
 Provisioning is shell components in `guest/provision/components/`, run
 by `provision.sh` in name order; each runs only when named. The image
 build bakes `base git docker` and the added ones into the base image,
-then the user's Dockerfile on it if `image build -f` recorded one. It
+then the user's Dockerfile on it if `jig.yaml` names one (`image:`). It
 runs on the Mac (Docker or Podman) whenever a sandbox is created, from
 the engine's cache when nothing changed (2026-11-27; `jig/image.go`
 `newSandboxImage`), so a first start runs only what the image lacks
@@ -409,8 +409,8 @@ itself, with every component at its first start (minutes).
 
 The engine is the first of `docker` and `podman` that is installed and
 answers `info`, so a docker CLI with no daemon (Podman Desktop's machine
-is the engine) is skipped. `create -engine`, `build -engine` and
-`JIG_ENGINE` name one instead, the flags first (`jig/image.go`
+is the engine) is skipped. `create -engine`, `build -engine`,
+`JIG_ENGINE` and `jig.yaml`'s `engine` name one instead, in that order (`jig/image.go`
 `imageEngine`; *unverified* on a Mac with Podman Desktop).
 
 Docker builds the user's Dockerfile with `docker buildx bake`, the base
@@ -460,8 +460,8 @@ theirs until removed.
 `BaseImage` is what the base image builds on, Debian or Ubuntu unless
 `base` is replaced; in server mode the first start also installs `socat`
 with apt before running anything (`jig/provision.go`), so a non-Debian
-base needs that changed too. A user's own image goes on top (`image init`, `image
-build -f`).
+base needs that changed too. A user's own image goes on top (`jig.yaml`'s
+`image:`, or `build -f` once).
 
 ## Guest settings
 

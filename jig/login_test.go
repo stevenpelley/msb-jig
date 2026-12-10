@@ -63,18 +63,21 @@ func TestLoadConfigSettings(t *testing.T) {
 }
 
 // settings.json keeps its shape: each provider under its name, and image.
+// The Dockerfile build -f recorded before jig.yaml is read, to move it,
+// and not written again.
 func TestSettingsJSON(t *testing.T) {
-	in := `{"aws":{"profiles":["p"]},"gitlab":{"user":"u","url":"https://gitlab.com","token":"glab"},"image":"i","image_context":"/c","image_file":"/c/Dockerfile"}`
+	const kept = `{"aws":{"profiles":["p"]},"gitlab":{"user":"u","url":"https://gitlab.com","token":"glab"},"image":"i"`
+	in := kept + `,"image_context":"/c","image_file":"/c/Dockerfile"}`
 	var s Settings
 	if err := json.Unmarshal([]byte(in), &s); err != nil {
 		t.Fatal(err)
 	}
-	if a := ProviderSettings[awsSettings](s, "aws"); s.Image != "i" || s.ImageFile != "/c/Dockerfile" || s.ImageContext != "/c" || a == nil || a.Profiles[0] != "p" ||
+	if a := ProviderSettings[awsSettings](s, "aws"); s.Image != "i" || s.legacyImageFile != "/c/Dockerfile" || s.legacyImageContext != "/c" || a == nil || a.Profiles[0] != "p" ||
 		ProviderSettings[githubSettings](s, "github") != nil {
 		t.Fatalf("%+v", s)
 	}
 	out, _ := json.Marshal(s)
-	if string(out) != in {
+	if string(out) != kept+"}" {
 		t.Fatalf("round trip: %s", out)
 	}
 }

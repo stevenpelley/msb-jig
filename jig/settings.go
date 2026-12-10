@@ -11,17 +11,18 @@ import (
 
 // settings are what login records, in <root>/settings.json:
 // which providers the broker serves, and as whom, each under its login
-// name (ProviderCLI), the image build made, and the extra
-// CAs' files. No secrets: tokens stay in the Keychain or in the tools' own
+// name (ProviderCLI), the image the last build made, and the extra
+// CAs' files. What create and build are asked to do is jig.yaml's
+// (config.go). No secrets: tokens stay in the Keychain or in the tools' own
 // logins on the Mac. The JIG_* variables override them
 // (ProviderCLI.broker, extraCAFiles), for the checks.
 type Settings struct {
 	// Image is the image last built for new sandboxes (image.go).
 	Image string
-	// ImageFile and ImageContext are the user's own Dockerfile and its
-	// build context, absolute (build -f), which every new sandbox's
-	// build puts on the base image; empty: the base image alone.
-	ImageFile, ImageContext string
+	// legacyImageFile and legacyImageContext are the Dockerfile build -f
+	// recorded before jig.yaml (config.go), read only to move them there
+	// (migrateImageSettings); never written again.
+	legacyImageFile, legacyImageContext string
 	// CAs are the extra CA certificates' files (ca.go).
 	CAs []string
 	// providers are each provider's own settings, by login name.
@@ -35,9 +36,6 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 	}
 	if s.Image != "" {
 		m["image"] = s.Image
-	}
-	if s.ImageFile != "" {
-		m["image_file"], m["image_context"] = s.ImageFile, s.ImageContext
 	}
 	if len(s.CAs) > 0 {
 		m["cas"] = s.CAs
@@ -56,7 +54,7 @@ func (s *Settings) UnmarshalJSON(b []byte) error {
 		}
 		delete(m, "image")
 	}
-	for k, p := range map[string]*string{"image_file": &s.ImageFile, "image_context": &s.ImageContext} {
+	for k, p := range map[string]*string{"image_file": &s.legacyImageFile, "image_context": &s.legacyImageContext} {
 		if v, ok := m[k]; ok {
 			if err := json.Unmarshal(v, p); err != nil {
 				return err

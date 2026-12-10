@@ -74,9 +74,15 @@ func exists(name string) bool {
 // create records what's fixed when a sandbox is made (its mounts and the
 // broker's mode, which microsandbox can't change afterwards), then starts
 // it: the supervisor creates it, from an image built on the Mac first.
-func create(name string, specs []string) {
+// The mounts are jig.yaml's (c), then -v's (specs), which win for a guest
+// path both name.
+func create(name string, c jigConfig, specs []string) {
 	state := sandboxState(name)
-	ms := parseMounts(specs)
+	ms := c.Mounts
+	for _, mt := range parseMounts(specs) {
+		ms = withMount(ms, mt)
+	}
+	warnReadWrite(ms)
 	mode := env("JIG_BROKER_MODE", track.BrokerMode)
 	if mode != modeServer && mode != modeProxy {
 		fail("JIG_BROKER_MODE=%s: want server or proxy", mode)

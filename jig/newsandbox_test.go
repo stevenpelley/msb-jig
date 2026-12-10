@@ -63,9 +63,7 @@ func TestNewSandboxImageBuilds(t *testing.T) {
 	if err := os.WriteFile(df, []byte("FROM x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := LoadSettings()
-	s.ImageFile, s.ImageContext = df, filepath.Dir(df)
-	SaveSettings(s)
+	writeFile(t, globalConfigPath(), "image:\n  dockerfile: "+df+"\n")
 
 	newSandboxImage("s")
 	if got := os.Getenv("JIG_IMAGE"); got != "localhost/testjig:abcdef012345" {

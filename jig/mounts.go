@@ -14,8 +14,8 @@ import (
 // Host folders in the sandbox. Every sandbox has an exchange folder,
 // <state>/share on the Mac, at /mnt/host in the guest (and ~/host, a link
 // to it), the one folder the agent writes on the Mac by default: nothing
-// on the Mac runs from it. More folders are mounted with
-// <cli> create -v <host>:<guest>:ro|rw: microsandbox can't change a
+// on the Mac runs from it. More folders are mounted with jig.yaml's
+// volumes (config.go) and <cli> create -v <host>:<guest>:ro|rw: microsandbox can't change a
 // sandbox's mounts afterwards, so the list is saved in
 // <state>/mounts.json and the supervisor applies it at create. Guest
 // paths are under /mnt: the agent's home is made at the first start, and
@@ -99,12 +99,18 @@ func parseMounts(specs []string) []Mount {
 		if slices.ContainsFunc(ms, func(o Mount) bool { return o.Guest == mt.Guest }) {
 			fail("-v: two folders at %s", mt.Guest)
 		}
-		if repo := inRepo(mt.Host); !mt.ReadOnly && repo != "" {
-			fmt.Fprintf(os.Stderr, "warning: %s is mounted read-write and is in the git repository %s: the agent can write hooks and settings that git and your editor run on the Mac\n", mt.Host, repo)
-		}
 		ms = append(ms, mt)
 	}
 	return ms
+}
+
+// warnReadWrite warns about each read-write mount in a git repository.
+func warnReadWrite(ms []Mount) {
+	for _, mt := range ms {
+		if repo := inRepo(mt.Host); !mt.ReadOnly && repo != "" {
+			fmt.Fprintf(os.Stderr, "warning: %s is mounted read-write and is in the git repository %s: the agent can write hooks and settings that git and your editor run on the Mac\n", mt.Host, repo)
+		}
+	}
 }
 
 // writeMounts records the mounts for a sandbox about to be created.
