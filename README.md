@@ -75,7 +75,7 @@ settings (`docs/tracks.md`).
 ## Using it
 
 Requirements: macOS, Go 1.26, [microsandbox](https://github.com/superradcompany/microsandbox)
-(`msb` 0.8.2, the Go SDK's version: SDK 0.7.16 refused runtime 0.8.2), VS Code's `code` command, and
+(`msb` 0.8.5, the Go SDK's version: an SDK refuses a runtime it wasn't tested with), VS Code's `code` command, and
 Docker or Podman: every new sandbox starts from an image built on the Mac,
 from the engine's cache when nothing changed (`JIG_PLAIN_IMAGE=1 <cli>
 create` instead installs everything in the guest, which takes minutes). Optional: `glab`,
