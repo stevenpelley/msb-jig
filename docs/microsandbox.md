@@ -11,6 +11,12 @@ contract for runtime 0.8.2`); the SDK's and msb's versions have to match.
 The only API change we use: `Sandbox.Status` takes a context and returns
 an error. The checks below are from 0.7.16.
 
+Update (2026-12-11): the Go SDK is at v0.8.5, for msb 0.8.5, which lets
+the guest run executables from a mounted volume (`execve` failed on
+mounts before: microsandbox#2125, "read hidden xattrs as absent so execve
+works on mounts"). No API change we use; untested on the Mac until
+`mac-check.sh` runs with it.
+
 **Verdict:** it works as the VM layer, and replaced Lima plus
 `jig-net`'s netstack and filter on 2026-11-22. `<cli> up`,
 below, runs it end to end, and the broker fits behind it unchanged. The
