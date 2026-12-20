@@ -15,9 +15,9 @@
 # missing.
 groups:
   claude-code:
-    description: Claude Code's installer and sign-in
+    description: Claude Code's sign-in
     hosts:
-      - claude.ai                # install.sh
+      - claude.ai                # sign-in; install.sh until 2026-12-20 (70-claude.sh now downloads from downloads.claude.ai)
       - console.anthropic.com    # sign-in (unverified)
   go:
     description: Go hosts sbx's list lacks
@@ -42,6 +42,10 @@ groups:
     description: GitHub archives; release and raw files are *.githubusercontent.com (sbx-code-and-containers)
     hosts:
       - codeload.github.com
+  kiro-downloads:
+    description: kiro-cli's releases, so an agent can read a release's manifest.json (version, SHA-256) to bump agent/70-kiro.sh's pin
+    hosts:
+      - prod.download.cli.kiro.dev
 
   # --- provider hosts: direct only without the provider's login ---
   anthropic:

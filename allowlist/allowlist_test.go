@@ -101,7 +101,7 @@ func TestBase(t *testing.T) {
 			t.Errorf("brokered, %s is still allowed by %s/%s", h, e.Layer, e.Group)
 		}
 	}
-	for _, h := range []string{"codeload.github.com", "objects.githubusercontent.com", "registry.gitlab.com", "claude.ai"} {
+	for _, h := range []string{"codeload.github.com", "objects.githubusercontent.com", "registry.gitlab.com", "claude.ai", "prod.download.cli.kiro.dev"} {
 		if _, ok := allows(brokered, h, 443); !ok {
 			t.Errorf("brokered, %s isn't allowed", h)
 		}

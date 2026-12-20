@@ -15,6 +15,7 @@ groups:
   - terraform
   - docs
   - github-downloads
+  - kiro-downloads
   - anthropic
   - github
   - gitlab
