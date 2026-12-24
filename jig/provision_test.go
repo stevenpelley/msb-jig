@@ -49,7 +49,7 @@ func TestProvisionInstallsTheBrokerCA(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &fakeGuest{files: map[string]string{}}
-	if err := provision(context.Background(), g, config{name: "s", state: state, proxy: true}, slog.New(slog.DiscardHandler)); err != nil {
+	if err := provision(context.Background(), g, config{brokerSettings: brokerSettings{name: "s", state: state, proxy: true}}, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	if g.files[guestCA] != string(ca.CertPEM()) {
@@ -75,7 +75,7 @@ func TestProvisionMakesTheRuntimeDir(t *testing.T) {
 	defer func(t0 Track) { track = t0 }(track)
 	track = Track{Name: testName, Agent: agent.KiroCLI{}}
 	g := &fakeGuest{files: map[string]string{}}
-	if err := provision(context.Background(), g, config{name: "s", state: t.TempDir(), proxy: true}, slog.New(slog.DiscardHandler)); err != nil {
+	if err := provision(context.Background(), g, config{brokerSettings: brokerSettings{name: "s", state: t.TempDir(), proxy: true}}, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf(`install -d -m 0700 -o %s -g "$(id -gn %s)" /run/user/%d`+"\n", guestUser, guestUser, guestUID)

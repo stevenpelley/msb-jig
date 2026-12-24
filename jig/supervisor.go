@@ -76,23 +76,21 @@ const (
 	dockerDir = "/var/lib/docker"
 )
 
+// config is a sandbox: its broker, and its VM.
 type config struct {
-	name, state string
-	broker      providers.Config
-	image       string
-	memory      uint32
-	cpus        uint8
-	diskGiB     uint32 // the root disk
-	dockerGiB   uint32 // 0: no Docker
-	egress      []allowlist.Entry
-	mounts      []Mount  // host folders (mounts.go)
-	proxy       bool     // the broker's mode is proxy (brokermode.go)
-	cas         []string // extra CA certificates, PEM (ca.go)
-	proxyAddr   string   // in proxy mode, where the broker's proxy listens
+	brokerSettings
+	image     string
+	memory    uint32
+	cpus      uint8
+	diskGiB   uint32   // the root disk
+	dockerGiB uint32   // 0: no Docker
+	mounts    []Mount  // host folders (mounts.go)
+	cas       []string // extra CA certificates, PEM (ca.go)
+	proxyAddr string   // in proxy mode, where the broker's proxy listens
 }
 
 func loadConfig(name, state string) config {
-	c := config{name: name, state: state}
+	c := config{brokerSettings: loadBrokerSettings(name, state, loadBrokerMode(state) == modeProxy)}
 	c.image, _ = sandboxImage()
 	mem, err := strconv.ParseUint(env("JIG_MEMORY", "4096"), 10, 32)
 	if err != nil {
@@ -112,16 +110,7 @@ func loadConfig(name, state string) config {
 		fail("JIG_DOCKER_DISK: %v", err)
 	}
 	c.diskGiB, c.dockerGiB = uint32(disk), uint32(docker)
-	c.broker = brokerConfig()
-	applyAgentLogin(state, &c.broker)
 	c.cas = extraCAs()
-	c.proxy = loadBrokerMode(state) == modeProxy
-	c.broker.Proxy = c.proxy
-	entries, err := allowed(c.broker)
-	if err != nil {
-		fail("%v", err)
-	}
-	c.egress = entries
 	if c.mounts, err = loadMounts(state); err != nil {
 		fail("%v", err)
 	}
@@ -132,6 +121,16 @@ func loadConfig(name, state string) config {
 // base (allowlist/lists/base.yaml), in the layer format.
 func userAllowlist() string { return filepath.Join(stateRoot(), "allowlist.yaml") }
 
+// allowlistFiles are the layer files: JIG_LAYERS's, then the user's if
+// there is one.
+func allowlistFiles() []string {
+	files := strings.Fields(env("JIG_LAYERS", ""))
+	if _, err := os.Stat(userAllowlist()); err == nil {
+		files = append(files, userAllowlist())
+	}
+	return files
+}
+
 // allowed compiles the allowlist: the base, the JIG_LAYERS files, then the
 // user's own layer if there is one. The hosts of the providers the broker
 // serves are left out. In proxy mode they stay, and the providers' real
@@ -139,11 +138,7 @@ func userAllowlist() string { return filepath.Join(stateRoot(), "allowlist.yaml"
 // connections to reach the broker, which decides. Only the SelfServed
 // providers' go (AWS's): the agent reaches them through the broker alone.
 func allowed(b providers.Config) ([]allowlist.Entry, error) {
-	files := strings.Fields(env("JIG_LAYERS", ""))
-	if _, err := os.Stat(userAllowlist()); err == nil {
-		files = append(files, userAllowlist())
-	}
-	layers, err := allowlist.Layers(track.Allowlist, files...)
+	layers, err := allowlist.Layers(track.Allowlist, allowlistFiles()...)
 	if err != nil {
 		return nil, err
 	}
@@ -172,17 +167,11 @@ func run(name, state string) {
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		fail("%v", err)
 	}
-	// One supervisor per sandbox.
-	lock, err := os.OpenFile(filepath.Join(state, "run.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	unlock, err := lockState(state)
 	if err != nil {
 		fail("%v", err)
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		fail("another supervisor holds %s", lock.Name())
-	}
-	pidFile := filepath.Join(state, "run.pid")
-	_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
-	defer os.Remove(pidFile)
+	defer unlock()
 	defer os.Remove(filepath.Join(state, "ready"))
 
 	// The broker first: the guest's route needs the socket to exist, and
@@ -264,6 +253,22 @@ func run(name, state string) {
 	}
 	jobsDone.Wait()
 	log.Info("down")
+}
+
+// lockState takes the state directory for this process, the one that
+// serves its broker, until unlock, and records its pid (pidOf).
+func lockState(state string) (unlock func(), err error) {
+	lock, err := os.OpenFile(filepath.Join(state, "run.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, fmt.Errorf("another process holds %s: the sandbox's supervisor, or a broker", lock.Name())
+	}
+	pidFile := filepath.Join(state, "run.pid")
+	_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
+	return func() { os.Remove(pidFile); lock.Close() }, nil
 }
 
 // keep runs cmd as a root job, so the agent user can't replace it, and

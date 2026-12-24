@@ -91,6 +91,9 @@ func create(name string, c jigConfig, specs []string) {
 	if exists(name) {
 		fail("%[1]s exists: %[2]s start %[1]s, or %[2]s rm %[1]s and create it again", name, cli())
 	}
+	if pidOf(state) != 0 {
+		fail("a broker is running as %[1]s (%[2]s broker %[1]s): stop it first, or use another name", name, cli())
+	}
 	// What an earlier sandbox of this name left, which a new one mustn't
 	// inherit.
 	clearSandboxState(name, state)
