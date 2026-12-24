@@ -55,7 +55,7 @@ func (d dockerBackend) Open(ctx context.Context, s sandbox.Spec) (sandbox.Guest,
 	if ok {
 		_, err = must(ctx, nil, "start", s.Name)
 	} else {
-		_, err = must(ctx, nil, "run", "-d", "--init", "--name", s.Name, "--network", "none", "--cap-add", "NET_ADMIN",
+		_, err = must(ctx, nil, "run", "-d", "--init", "--name", s.Name, "--network", "none", "--cap-add", "NET_ADMIN", "--cap-add", "SYS_ADMIN",
 			"-v", filepath.Dir(s.VsockSocket)+":/broker", s.Image, "sleep", "infinity")
 	}
 	return dockerGuest(s.Name), !ok, err

@@ -85,6 +85,13 @@ func ProvisionHash(files map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil)[:6])
 }
 
+// Helper gives a sandbox with no network DNS, HTTP and HTTPS through the
+// broker's socket (docs/broker-split.md): a Python program to run as root
+// at every start.
+//
+//go:embed helper.py
+var Helper []byte
+
 // MCPCLI is mcpcli, the agent's MCP client for the broker's AWS MCP
 // endpoint, by file name (copied from the sbx-mcp-client skill).
 var MCPCLI = map[string]string{"mcpcli": mcpcliWrapper, "mcpcli.py": mcpcliPy, "cwl_guarded_query.py": cwlGuardedQuery}

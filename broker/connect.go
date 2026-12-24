@@ -41,6 +41,7 @@ import (
 //     policy): the TLS server name, or the first plain HTTP request's Host.
 //     A connection that has neither is refused. The address is only logged:
 //     a client could send an allowed name to any address.
+//   - DNSTarget: DNS, answered here (dns.go).
 //   - A name, from a client that uses a proxy: that name. A TLS server name
 //     or Host must be the same; other protocols are copied if it's allowed.
 //
@@ -64,7 +65,8 @@ type Proxy struct {
 	// before Serve.
 	NoPassword bool
 	// Denied, if set, is told of each connection refused for where it goes:
-	// the name, or the CONNECT's address if there is none.
+	// the name, or the CONNECT's address if there is none. port is 0 for a
+	// DNS query.
 	Denied func(host string, port int, reason string)
 	// Dial opens a spliced connection to a name the policy allowed
 	// (egress.Dialer's; tests replace it).
@@ -127,6 +129,14 @@ func (p *Proxy) handle(c net.Conn) {
 	}
 	if !p.NoPassword && !p.authorized(req.Header.Get("Proxy-Authorization")) {
 		p.answer(c, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"msb-jig\"\r\n", "proxy", "target", target)
+		return
+	}
+	if target == DNSTarget {
+		if _, err := io.WriteString(c, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+			c.Close()
+			return
+		}
+		p.serveDNS(c, br)
 		return
 	}
 	host, port, ok := splitTarget(target)

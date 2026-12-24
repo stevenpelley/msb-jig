@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stevenpelley/msb-jig/broker"
 )
 
 // The denial log. microsandbox records denied names only at debug level,
@@ -82,6 +84,9 @@ func runtimeLog(name string) string {
 	return filepath.Join(home, "sandboxes", name, "logs", "runtime.log")
 }
 
+// noHostName is a Denial's Host when the connection never gave one.
+const noHostName = "no host name"
+
 // denialLog returns a function that appends the broker's own refusals to
 // <state>/denials.jsonl, beside microsandbox's (which never reach the
 // broker, so none is there twice), and one that closes it. Repeats of a
@@ -97,6 +102,14 @@ func denialLog(state, client string) (add func(host string, port int, reason str
 		mu.Lock()
 		defer mu.Unlock()
 		d := Denial{Time: time.Now().UTC(), Client: client, Method: "connect", Host: host, Port: port, Reason: "broker: " + reason}
+		if port == 0 {
+			d.Method = "dns"
+		}
+		if host == broker.HelperAddr {
+			// Every name's address in the sandbox (guest/helper.py), so it
+			// says nothing about where the connection was going.
+			d.Host = noHostName
+		}
 		if d.Host == last.Host && d.Port == last.Port && d.Time.Sub(last.Time) < time.Second {
 			return
 		}

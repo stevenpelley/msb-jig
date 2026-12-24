@@ -1,8 +1,8 @@
 # A standalone broker that decides egress
 
 *Design, 2026-12-24, read from the code at `5546e8d`. Built so far: steps 1
-to 3 (`egress/`, the proxy front end using it, and `<cli> broker`). The
-sandbox-side helper was tested in gVisor the same day (runsc 20261224.0; `spikes/gvisor/transparent-run.sh`).*
+to 4 (`egress/`, the proxy front end using it, `<cli> broker`, and the
+sandbox's helper, tested in gVisor).*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
 gets a Unix socket, checks each connection's name against the allowlist,
@@ -162,39 +162,54 @@ unchanged.
 
 ## In a sandbox with no network
 
-The sandbox has a loopback interface and the socket. A helper, running as root
-inside, does two things:
+The sandbox has a loopback interface and the socket. A helper
+(`guest/helper.py`, embedded as `guest.Helper`), running as root inside, gives
+it one more address, `198.18.0.1`, and does two things there:
 
-1. **DNS.** It answers for one address, `198.18.0.1`, which it adds to
-   loopback.
+1. **DNS.** It is the sandbox's only resolver, and passes each query to the
+   broker over `CONNECT dns.broker.internal:53` (`broker/dns.go`). The answer is
+   `198.18.0.1` for a name the policy allows on 443 or 80, and "no such name" for
+   the rest, which `<cli> denied` lists. The broker resolves nothing for a
+   query, so a query carries nothing out.
 2. **Relay.** A connection to that address on port 80 or 443 goes to the
    socket as `CONNECT 198.18.0.1:<port>`. The broker reads the name from the SNI
-   or `Host`.
+   or `Host`, and decides again.
 
 It isn't a security boundary. An agent that is root can stop or replace it and
 is left with the same socket and the same rules.
 
-Tested in gVisor, with `--network none` and no proxy variables:
+- **The address is in a network namespace of its own,** joined to the sandbox by
+  a veth pair. On the sandbox's own loopback, as first built, the listeners kept
+  everything else from ports 53, 80 and 443: `docker run -p 80:80` would fail
+  (checked: "Address in use").
+- **It needs** root with `CAP_NET_ADMIN` and `CAP_SYS_ADMIN`, and Python 3.12;
+  no `iproute2`. It must run at every start.
+- **A Docker `--internal` network stays shut,** since the address is outside it.
+- **If the broker stops,** lookups fail at once. When it's back, so is the
+  sandbox, as long as the socket's folder is what was mounted.
+
+Checked 2026-12-24 with `checks/gvisor/run.sh`: the real `<cli> broker` and
+helper, a sandbox with `--network none` and no proxy variables, and Docker
+inside it. 43 checks passed in gVisor (runsc 20261224.0) and in the control, runc:
 
 | Check | Result |
 |---|---|
 | HTTPS from the sandbox, from a container, and from a container on its own network | Works |
-| A plain TLS socket in a container, with no proxy support | Works |
 | `docker pull`; `pip install` in an image build | Works |
-| A name that isn't allowed; a bare address | Refused |
-| Containers reaching each other by name; a service name that doesn't exist | Works; not found |
-| The Compose checks (15; the restart and churn checks left out) | Pass, with the ARP watcher |
-| Plain HTTP | Reached the broker by name and was allowed; the test machine's own filter then refused the host |
+| A brokered host: a pull request merge; plain HTTP | Refused by the broker, with its reason |
+| A name that isn't allowed; the same without DNS; a bare address | No such name; refused; unreachable |
+| A container published on port 80, with HTTP out still going to the broker | Works |
+| A host allowed while the sandbox runs | Its name resolves within 3 s |
+| The broker, then the helper, stopped and started | HTTPS works again, from containers too |
+| The Compose checks (19) | Pass, with the ARP watcher |
+
+*Not checked there:* a brokered request that succeeds (no credentials; done in
+plain Docker, step 3), and plain HTTP to an allowed host (`checks/socket-only`
+does that, against a server of its own).
 
 This replaces two earlier ideas: proxy variables, which some clients ignore
 and which also catch calls between containers (`http://api:8080`) unless every
 service is in `NO_PROXY`; and runsc's experimental `--network-proxy-path`.
-
-**Denied names should fail as "not found".** In the spike the helper resolved
-every dotted name, so a denied one failed later, as a dropped TLS connection.
-Instead, the helper should pass DNS queries to the broker, over
-`CONNECT dns.broker.internal:53`. The broker answers `198.18.0.1` or NXDOMAIN
-from the same policy and logs the denial. It never resolves anything for a query.
 
 ## microsandbox on the same path
 
@@ -215,7 +230,9 @@ A guest that skips the helper then reaches nothing. What it buys:
   and the debug-log follower in `jig/denials.go`.
 
 **Checked on the user's Mac, 2026-12-24** (Go SDK v0.8.5, `go run
-./checks/socket-only`, a `python:3.13-alpine` sandbox): it works.
+./checks/socket-only`, a `python:3.13-alpine` sandbox): it works. That was with
+a stand-in broker and the first helper. The check now uses the real ones; that
+version has run only on its Docker control.
 
 | Check | Result |
 |---|---|
@@ -270,7 +287,8 @@ Each step is a pull request that leaves microsandbox sandboxes working.
    helper: a spliced host, GitHub reads, a refused merge, and a host allowed
    while it ran. Not yet run on the Mac.
 4. **The helper and DNS answers,** then the real broker in place of the
-   stand-in in the gVisor spike, as a script in `checks/`.
+   stand-in in the gVisor spike, as `checks/gvisor/run.sh`. Built 2026-12-24. The
+   helper hasn't run on microsandbox yet: `checks/socket-only`, on the Mac.
 5. **microsandbox moves to the socket,** as a third way to create a sandbox at
    first. Once it has held up in daily use, it becomes the default and the proxy
    hook is removed. Existing sandboxes keep what they were created with.
@@ -278,15 +296,15 @@ Each step is a pull request that leaves microsandbox sandboxes working.
 A gVisor `sandbox.Backend` comes after, with its own design: the image, the
 ARP watcher, mounts, SSH for the editor, and least privileges.
 
-## Decided and open
+## Decided
 
 - **Decided (user, 2026-12-24):** the standalone broker is the track's command,
   `<cli> broker`. All engines move to the broker as their only way out;
   microsandbox's own allowlist stays only until step 5.
-- **Open: what the helper is written in.** Python, like the spike's, is
-  simplest to ship; a Go binary has to be built for the guest. Speed probably
-  doesn't decide it: Python relayed about 2 GB/s over a mounted socket in
-  Docker, and over vsock it was as fast as no relay at all.
+- **The helper is in Python** (step 4): the guest already has it, and a Go
+  binary would have to be built for the guest. It relays about 2 GB/s over a
+  mounted socket in Docker, and over vsock the first version was as fast as no
+  relay at all.
 
 ## Sources
 

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stevenpelley/msb-jig/broker"
 )
 
 func TestParseDenial(t *testing.T) {
@@ -30,6 +32,23 @@ func TestParseDenial(t *testing.T) {
 		if _, ok := parseDenial(l, "s"); ok {
 			t.Errorf("parsed %s", l)
 		}
+	}
+}
+
+// A refused connection that named no host has the helper's address, which
+// means nothing to the user; another address stays.
+func TestDenialLogNoHostName(t *testing.T) {
+	state := t.TempDir()
+	add, closeLog, err := denialLog(state, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(broker.HelperAddr, 443, "no server name")
+	add("192.0.2.1", 443, "no server name")
+	closeLog()
+	b, _ := os.ReadFile(filepath.Join(state, "denials.jsonl"))
+	if s := string(b); strings.Contains(s, broker.HelperAddr) || !strings.Contains(s, `"host":"no host name","port":443`) || !strings.Contains(s, "192.0.2.1") {
+		t.Errorf("recorded %s", s)
 	}
 }
 

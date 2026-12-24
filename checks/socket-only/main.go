@@ -8,15 +8,13 @@
 //	go run ./checks/socket-only -engine docker   # the same on --network none
 //
 // It creates one throwaway sandbox, socket-only-check, and removes it. It
-// uses no credentials and reads no settings. The broker is a small one,
-// here, around the real policy and dialer (egress/).
+// uses no credentials and reads no settings. The broker's front end and the
+// helper (guest.Helper) are the real ones, with no providers.
 package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"crypto/tls"
 	_ "embed"
 	"errors"
 	"flag"
@@ -36,6 +34,7 @@ import (
 	"github.com/stevenpelley/msb-jig/allowlist"
 	"github.com/stevenpelley/msb-jig/broker"
 	"github.com/stevenpelley/msb-jig/egress"
+	"github.com/stevenpelley/msb-jig/guest"
 	"github.com/stevenpelley/msb-jig/sandbox"
 )
 
@@ -45,10 +44,8 @@ const (
 	vsockPort = 443
 	allowed   = "pypi.org"
 	notListed = "example.com"
+	speedHost = "speed.test"
 )
-
-//go:embed helper.py
-var helperPy []byte
 
 //go:embed probe.py
 var probePy []byte
@@ -153,7 +150,7 @@ func check(engine string, quick bool) error {
 	// jobs would. It returns resolv.conf as the sandbox had it.
 	start := func() (string, error) {
 		had, _ := g.ReadFile(ctx, "/etc/resolv.conf")
-		for p, body := range map[string][]byte{"/tmp/helper.py": helperPy, "/tmp/probe.py": probePy} {
+		for p, body := range map[string][]byte{"/tmp/helper.py": guest.Helper, "/tmp/probe.py": probePy} {
 			if err := g.WriteFile(ctx, p, body); err != nil {
 				return "", err
 			}
@@ -182,8 +179,13 @@ func check(engine string, quick bool) error {
 	fmt.Println("\n-- through the socket")
 	yes("a name resolves to the helper", "resolve "+allowed)
 	yes("HTTPS to an allowed host", "https "+allowed)
-	no("HTTPS to a host that isn't listed", "https "+notListed)
-	report(b.denied(notListed), "  and the broker is what refused it", "")
+	no("a host that isn't listed: no such name", "https "+notListed)
+	report(b.denied("dns "+notListed), "  and the broker is what refused it", "")
+	no("the same, skipping DNS", "sni "+broker.HelperAddr+" "+notListed)
+	report(b.denied("connect "+notListed), "  and the broker is what refused it", "")
+	yes("  which an allowed host passes", "sni "+broker.HelperAddr+" "+allowed)
+	yes("DNS over TCP", "dnstcp "+broker.HelperAddr+" "+allowed)
+	yes("ports 53, 80 and 443 are free in the sandbox", "listen 53 80 443")
 
 	fmt.Println("\n-- any other way (these must fail in the sandbox)")
 	no("TCP to an address, port 443", "tcp 1.1.1.1 443")
@@ -281,114 +283,69 @@ func sshBanner(ctx context.Context) (string, error) {
 	return strings.TrimSpace(line), err
 }
 
-// checkBroker is the broker's side: CONNECT on a Unix socket, the name
-// from the SNI or Host, then egress's policy and dialer. speed.test is
+// checkBroker is the broker's front end, with no providers. speed.test is
 // served here, so the load checks measure the path and not the internet.
 type checkBroker struct {
-	sock   string
-	policy egress.Policy
-	dialer egress.Dialer
-	speed  string // where speed.test is
+	sock string
 
 	mu      sync.Mutex
-	refused map[string]bool
+	refused map[string]bool // "dns <host>" or "connect <host>"
 }
 
-func (b *checkBroker) denied(host string) bool {
+func (b *checkBroker) denied(what string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.refused[host]
+	return b.refused[what]
 }
 
 func startBroker(sock string) (*checkBroker, error) {
-	e, err := allowlist.ParseEntry(allowed)
+	b := &checkBroker{sock: sock, refused: map[string]bool{}}
+	var policy egress.Policy
+	for _, a := range []string{allowed, speedHost + ":80"} {
+		e, err := allowlist.ParseEntry(a)
+		if err != nil {
+			return nil, err
+		}
+		policy.Allow = append(policy.Allow, e)
+	}
+	ca, err := broker.NewCA(name)
 	if err != nil {
 		return nil, err
 	}
-	b := &checkBroker{sock: sock, policy: egress.Policy{Allow: []allowlist.Entry{e}}, refused: map[string]bool{}}
 	sl, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
-	b.speed = sl.Addr().String()
 	go func() { _ = http.Serve(sl, http.HandlerFunc(speedTest)) }()
+	p := broker.NewProxy(http.NotFoundHandler(), ca, policy, "", nil)
+	p.NoPassword = true
+	p.Denied = func(host string, port int, _ string) {
+		what := "connect "
+		if port == 0 {
+			what = "dns "
+		}
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.refused[what+host] = true
+	}
+	var dialer egress.Dialer
+	p.Dial = func(ctx context.Context, host string, port int) (net.Conn, error) {
+		if host == speedHost {
+			return net.Dial("tcp", sl.Addr().String())
+		}
+		c, err := dialer.Dial(ctx, host, port)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "broker:", host, err)
+		}
+		return c, err
+	}
 	l, err := broker.ListenUnix(sock)
 	if err != nil {
 		return nil, err
 	}
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go b.handle(c)
-		}
-	}()
+	go func() { _ = p.Serve(l) }()
 	return b, nil
 }
-
-func (b *checkBroker) handle(c net.Conn) {
-	defer c.Close()
-	br := bufio.NewReader(c)
-	req, err := http.ReadRequest(br)
-	if err != nil || req.Method != http.MethodConnect {
-		return
-	}
-	_, p, _ := net.SplitHostPort(req.Host)
-	port, _ := strconv.Atoi(p)
-	if _, err := io.WriteString(c, "HTTP/1.1 200 OK\r\n\r\n"); err != nil {
-		return
-	}
-	// The name, from the first bytes, which are kept to be sent on.
-	var first bytes.Buffer
-	tee := io.TeeReader(br, &first)
-	host := ""
-	if port == 443 {
-		_ = tls.Server(helloConn{c, tee}, &tls.Config{GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) {
-			host = h.ServerName
-			return nil, errors.New("only the name")
-		}}).Handshake()
-	} else if r, err := http.ReadRequest(bufio.NewReader(tee)); err == nil {
-		host = r.Host
-	}
-	var up net.Conn
-	if host == "speed.test" && port == 80 {
-		up, err = net.Dial("tcp", b.speed)
-	} else {
-		d := b.policy.Decide(host, port)
-		if d.Action != egress.Splice {
-			b.mu.Lock()
-			b.refused[host] = true
-			b.mu.Unlock()
-			return
-		}
-		up, err = b.dialer.Dial(context.Background(), d.Name, port)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "broker:", host, err)
-		return
-	}
-	defer up.Close()
-	done := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(up, io.MultiReader(&first, br))
-		_ = up.(*net.TCPConn).CloseWrite()
-		close(done)
-	}()
-	_, _ = io.Copy(c, up)
-	_ = c.(*net.UnixConn).CloseWrite()
-	<-done
-}
-
-// helloConn lets a TLS server read a ClientHello and answer nothing.
-type helloConn struct {
-	net.Conn
-	r io.Reader
-}
-
-func (h helloConn) Read(p []byte) (int, error)  { return h.r.Read(p) }
-func (h helloConn) Write(p []byte) (int, error) { return len(p), nil }
 
 func speedTest(w http.ResponseWriter, r *http.Request) {
 	num := func(k string) int { n, _ := strconv.Atoi(r.URL.Query().Get(k)); return n }
