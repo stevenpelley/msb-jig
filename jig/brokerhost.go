@@ -8,6 +8,7 @@ import (
 
 	"github.com/stevenpelley/msb-jig/broker"
 	"github.com/stevenpelley/msb-jig/broker/providers"
+	"github.com/stevenpelley/msb-jig/egress"
 )
 
 // startBroker serves the broker for c: in server mode on
@@ -43,7 +44,10 @@ func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func
 		if err != nil {
 			return "", nil, err
 		}
-		px := broker.NewProxy(&broker.Server{Providers: ps}, ca, c.broker.Hosts(), newProxyPassword(), log)
+		// The allowlist here too, though microsandbox checks its own copy
+		// first (docs/broker-split.md). This one is compiled at every start.
+		policy := egress.Policy{Brokered: c.broker.Hosts(), Allow: c.egress}
+		px := broker.NewProxy(&broker.Server{Providers: ps}, ca, policy, newProxyPassword(), log)
 		go func() { _ = px.Serve(pl) }()
 		closers = append(closers, func() { pl.Close() }, func() { px.Close() })
 		c.proxyAddr = pl.Addr().String()

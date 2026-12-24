@@ -21,7 +21,7 @@ import (
 //   - proxy: the broker is microsandbox's outbound proxy. The guest calls
 //     gitlab.com, github.com and api.anthropic.com by their real names;
 //     the broker terminates those (its CA is trusted for them alone) and
-//     passes every other connection through. AWS too, at the AWS MCP
+//     passes other connections on if the allowlist has their name. AWS too, at the AWS MCP
 //     Server's own host, which the broker answers itself. No vsock route.
 //
 // The track chooses it (Track.BrokerMode), and JIG_BROKER_MODE overrides

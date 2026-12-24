@@ -3,6 +3,7 @@ package broker
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"crypto/tls"
 	"encoding/base64"
@@ -11,27 +12,39 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stevenpelley/msb-jig/egress"
 )
 
 // The broker's second front end, for proxy mode (docs/transparent-broker.md):
-// microsandbox's outbound proxy. microsandbox sends every TCP connection the
-// guest opens, after its own policy, as CONNECT <ip>:<port> with the
-// sandbox's password. For each one the front end reads the guest's first
-// bytes and:
+// an HTTP CONNECT proxy that decides where each connection goes
+// (docs/broker-split.md). It finds the name the client wants, asks the
+// policy (egress.Policy) about it, and then:
 //
-//   - TLS whose SNI is a brokered name: terminates it with the broker's CA
-//     and serves the requests to the broker (Server), like ServeTLS does;
-//   - TLS with another SNI: copies bytes both ways to <ip>:<port>;
-//   - TLS with no SNI (or a ClientHello it can't read): refuses it, since
-//     microsandbox lets one through to any IP the guest resolved an
-//     allowed name to, so a bare https://<github's IP> would otherwise
-//     reach a brokered host without the broker;
-//   - plain HTTP whose first request names a brokered host: 403, since the
-//     broker never sends a credential in cleartext; else copied;
-//   - anything else (SSH, a server-first protocol): copied.
+//   - a brokered name: terminates its TLS with the broker's CA and serves
+//     the requests to the broker (Server), like ServeTLS does;
+//   - an allowed name: resolves and dials it here, and copies bytes both
+//     ways;
+//   - anything else: refuses.
+//
+// Where the name comes from depends on the CONNECT's target:
+//
+//   - An address, which is what microsandbox sends (its outbound proxy
+//     gets every TCP connection the guest opens, after microsandbox's own
+//     policy): the TLS server name, or the first plain HTTP request's Host.
+//     A connection that has neither is refused. The address is only logged:
+//     a client could send an allowed name to any address.
+//   - A name, from a client that uses a proxy: that name. A TLS server name
+//     or Host must be the same; other protocols are copied if it's allowed.
+//
+// TLS without a server name (or with a ClientHello it can't read) is
+// refused in both forms. Plain HTTP to a brokered host is too: the broker
+// never sends a credential in cleartext.
 
 // ProxyUser is the user name microsandbox sends with the password.
 const ProxyUser = "jig"
@@ -39,28 +52,26 @@ const ProxyUser = "jig"
 // Proxy is the CONNECT front end. Create it with NewProxy.
 type Proxy struct {
 	password string
-	brokered map[string]bool
+	policy   egress.Policy
 	tls      *tls.Config
 	log      *slog.Logger
 	conns    *connListener
 	srv      *http.Server
-	// Dial opens a spliced connection (tests replace it).
-	Dial func(network, addr string) (net.Conn, error)
+	// Dial opens a spliced connection to a name the policy allowed
+	// (egress.Dialer's; tests replace it).
+	Dial func(ctx context.Context, name string, port int) (net.Conn, error)
 	// FirstWait is how long the guest has to send its first bytes before
-	// the connection counts as server-first and is spliced.
+	// the connection counts as server-first.
 	FirstWait time.Duration
 }
 
-// NewProxy serves handler (a Server) for the brokered names over TLS
-// under ca, and splices everything else. password is what microsandbox
-// sends as ProxyUser's.
-func NewProxy(handler http.Handler, ca *CA, brokered []string, password string, log *slog.Logger) *Proxy {
-	p := &Proxy{password: password, brokered: map[string]bool{}, log: log, conns: newConnListener(), FirstWait: 3 * time.Second,
-		Dial: func(network, addr string) (net.Conn, error) { return net.DialTimeout(network, addr, 10*time.Second) }}
-	for _, h := range brokered {
-		p.brokered[strings.ToLower(h)] = true
-	}
-	p.tls = ca.TLSConfig(brokered)
+// NewProxy serves handler (a Server) for the policy's brokered names over
+// TLS under ca, splices what the policy allows and refuses the rest.
+// password is what microsandbox sends as ProxyUser's.
+func NewProxy(handler http.Handler, ca *CA, policy egress.Policy, password string, log *slog.Logger) *Proxy {
+	p := &Proxy{password: password, policy: policy, log: log, conns: newConnListener(), FirstWait: 3 * time.Second,
+		Dial: new(egress.Dialer).Dial}
+	p.tls = ca.TLSConfig(policy.Brokered)
 	// gh negotiates h2; http.Server answers it on a *tls.Conn whose
 	// config offers it.
 	p.tls.NextProtos = []string{"h2", "http/1.1"}
@@ -102,13 +113,34 @@ func (p *Proxy) handle(c net.Conn) {
 		p.answer(c, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"msb-jig\"\r\n", "proxy", "target", target)
 		return
 	}
-	if _, _, err := net.SplitHostPort(target); err != nil {
+	host, port, ok := splitTarget(target)
+	if !ok {
 		p.answer(c, "400 Bad Request", "", "proxy", "target", target)
 		return
+	}
+	// named is the decision for a target that is a name; for an address it
+	// waits for the client's first bytes.
+	_, err = netip.ParseAddr(host)
+	byName := err != nil
+	var named egress.Decision
+	if byName {
+		if named = p.policy.Decide(host, port); named.Action == egress.Deny {
+			p.logf("refuse", target, "proxy", named.Name, "reason", named.Reason)
+			forbid(c, named.Reason)
+			return
+		}
 	}
 	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 		c.Close()
 		return
+	}
+	// decide is the decision for the name in the client's first bytes.
+	decide := func(name string) egress.Decision {
+		d := p.policy.Decide(name, port)
+		if byName && d.Name != named.Name {
+			return egress.Decision{Name: d.Name, Reason: "the connection is for " + strconv.Quote(name) + ", but the CONNECT named " + named.Name}
+		}
+		return d
 	}
 	// The guest's first bytes. A server-first protocol sends none.
 	_ = c.SetReadDeadline(time.Now().Add(p.FirstWait))
@@ -120,39 +152,69 @@ func (p *Proxy) handle(c net.Conn) {
 		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 		sni := peekSNI(br)
 		_ = c.SetReadDeadline(time.Time{})
-		switch {
-		case sni == "":
+		if sni == "" {
 			p.refuse(c, target, "tls", "", "no server name")
 			return
-		case p.brokered[strings.ToLower(sni)]:
-			p.logf("terminate", target, "tls", sni)
+		}
+		switch d := decide(sni); d.Action {
+		case egress.Terminate:
+			p.logf("terminate", target, "tls", d.Name)
 			if !p.conns.put(tls.Server(in, p.tls)) {
 				c.Close()
 			}
-			return
+		case egress.Splice:
+			p.splice(in, target, "tls", d.Name, port)
+		default:
+			p.refuse(c, target, "tls", sni, d.Reason)
 		}
-		p.splice(in, target, "tls", sni)
 	case len(first) == 1 && isTokenByte(first[0]):
 		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
-		host := peekHost(br)
+		name := peekHost(br)
 		_ = c.SetReadDeadline(time.Time{})
-		if host == "" {
+		if name == "" {
 			p.refuse(c, target, "http", "", "no Host header in the first request")
 			return
 		}
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
+		if h, _, err := net.SplitHostPort(name); err == nil {
+			name = h
 		}
-		if p.brokered[strings.ToLower(host)] {
-			p.logf("refuse", target, "http", host, "reason", "a brokered host over plain HTTP")
-			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nmsb-jig broker: "+host+" is brokered; use https\n")
-			c.Close()
+		d := decide(name)
+		if d.Action == egress.Splice {
+			p.splice(in, target, "http", d.Name, port)
 			return
 		}
-		p.splice(in, target, "http", host)
+		why := d.Reason
+		if d.Action == egress.Terminate {
+			why = d.Name + " is brokered; use https"
+		}
+		p.logf("refuse", target, "http", name, "reason", why)
+		forbid(c, why)
+	case named.Action == egress.Splice:
+		p.splice(in, target, "other", named.Name, port)
+	case byName:
+		p.refuse(c, target, "other", named.Name, "a brokered host takes only https")
 	default:
-		p.splice(in, target, "other", "")
+		p.refuse(c, target, "other", "", "neither TLS nor HTTP, so no name to check")
 	}
+}
+
+// splitTarget splits a CONNECT's target into its host, without an IPv6
+// address's brackets, and its port.
+func splitTarget(target string) (host string, port int, ok bool) {
+	host, p, err := net.SplitHostPort(target)
+	if err != nil {
+		return "", 0, false
+	}
+	n, err := strconv.ParseUint(p, 10, 16)
+	return host, int(n), err == nil && n > 0 && host != ""
+}
+
+// forbid answers 403 with the reason, in plain text, and closes c.
+func forbid(c net.Conn, why string) {
+	body := "msb-jig broker: " + why + "\n"
+	_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: "+
+		strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
+	c.Close()
 }
 
 // authorized checks the Basic credential microsandbox sends.
@@ -188,16 +250,17 @@ func (p *Proxy) logf(action, target, kind, name string, kv ...any) {
 	}
 }
 
-// splice copies bytes both ways between the guest and target, an IP and
-// port microsandbox's policy already allowed. It logs the dial's time,
+// splice copies bytes both ways between the guest and name, which the
+// policy allowed, dialed here. target, the CONNECT's, is only logged. It
+// logs the address it reached and the dial's time,
 // and when the connection ends its length and the bytes each way, so a
 // stalled connection shows which side went quiet: a "splice" line with
 // no "splice done" is still open.
-func (p *Proxy) splice(in net.Conn, target, kind, name string) {
+func (p *Proxy) splice(in net.Conn, target, kind, name string, port int) {
 	defer in.Close()
 	p.logf("splice", target, kind, name)
 	start := time.Now()
-	up, err := p.Dial("tcp", target)
+	up, err := p.Dial(context.Background(), name, port)
 	dial := time.Since(start)
 	if err != nil {
 		p.logf("dial failed", target, kind, name, "dial_s", seconds(dial), "err", err.Error())
@@ -218,7 +281,7 @@ func (p *Proxy) splice(in net.Conn, target, kind, name string) {
 		_ = cw.CloseWrite()
 	}
 	<-done
-	p.logf("splice done", target, kind, name, "dial_s", seconds(dial), "open_s", seconds(time.Since(start)),
+	p.logf("splice done", target, kind, name, "addr", up.RemoteAddr().String(), "dial_s", seconds(dial), "open_s", seconds(time.Since(start)),
 		"sent", sent, "received", received)
 }
 
