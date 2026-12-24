@@ -239,7 +239,9 @@ func denied(state string) {
 		}
 		fmt.Printf("%s  %-40s %4d×%s\n", a.last.Local().Format("2006-01-02 15:04:05"), a.host, a.n, port)
 	}
-	if len(list) > 0 {
+	if len(list) > 0 && loadBrokerMode(state) == modeSocket {
+		fmt.Println("\nTo allow a host: add it to " + userAllowlist() + " (or a layer file in JIG_LAYERS). A running sandbox has it within seconds.")
+	} else if len(list) > 0 {
 		fmt.Println("\nTo allow a host: add it to " + userAllowlist() + " (or a layer file in JIG_LAYERS), then " + cli() +
 			" rm and create the sandbox: microsandbox's rules are fixed at create. A broker of its own (" + cli() + " broker) picks it up by itself.")
 	}

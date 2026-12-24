@@ -73,6 +73,11 @@ func (Microsandbox) Open(ctx context.Context, s Spec) (Guest, bool, error) {
 	if s.VsockSocket != "" {
 		opts = append(opts, m.WithVsock(m.VsockRoute{HostSocket: s.VsockSocket, Port: s.VsockPort}))
 	}
+	if len(s.Egress) > 0 {
+		// Debug: the only level that records denied names (jig/denials.go).
+		// With no rules the names never get here: the broker has them.
+		opts = append(opts, m.WithLogLevel(m.LogLevelDebug))
+	}
 	mode := uint32(0o644)
 	for p, body := range s.Files {
 		opts = append(opts, m.WithPatches(m.Patch.Text(p, body, m.PatchOptions{Mode: &mode, Replace: true})))
@@ -92,8 +97,6 @@ func (Microsandbox) Open(ctx context.Context, s Spec) (Guest, bool, error) {
 			DisableStrict: true,
 		}),
 		m.WithEnv(s.Env),
-		// Debug: the only level that records denied names (jig/denials.go).
-		m.WithLogLevel(m.LogLevelDebug),
 		m.WithMounts(msbMounts(s)),
 	)...)
 	logStages(s.Log, events)

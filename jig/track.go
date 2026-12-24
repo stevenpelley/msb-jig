@@ -57,7 +57,7 @@ type Track struct {
 	// files, and a section of the agent's instructions.
 	Guest guest.Config
 	// BrokerMode is the broker's mode for a new sandbox, unless
-	// JIG_BROKER_MODE says otherwise: "server" or "proxy"
+	// JIG_BROKER_MODE says otherwise: "server", "proxy" or "socket"
 	// (jig/brokermode.go). Empty: server.
 	BrokerMode string
 	// Options are the command's global options, each offering more
@@ -133,8 +133,8 @@ func (t Track) withDefaults() Track {
 	if t.BrokerMode == "" {
 		t.BrokerMode = modeServer
 	}
-	if t.BrokerMode != modeServer && t.BrokerMode != modeProxy {
-		fail("the track's BrokerMode %q: want server or proxy", t.BrokerMode)
+	if !validBrokerMode(t.BrokerMode) {
+		fail("the track's BrokerMode %q: want server, proxy or socket", t.BrokerMode)
 	}
 	if err := t.Guest.Validate(); err != nil {
 		fail("the track's guest settings: %v", err)

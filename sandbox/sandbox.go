@@ -37,7 +37,8 @@ type Spec struct {
 	Env       map[string]string
 	EnvRemove []string
 	// Egress is all the sandbox may reach (TCP host:port; "*." a suffix);
-	// everything else, DNS for other names included, is denied.
+	// everything else, DNS for other names included, is denied. Empty
+	// denies all of it, and leaves the Vsock route the only way out.
 	Egress []allowlist.Entry
 	Mounts []Mount
 	// Disks are the sandbox's own disks, by guest path, in GiB.

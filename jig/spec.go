@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/stevenpelley/msb-jig/broker"
 	"github.com/stevenpelley/msb-jig/sandbox"
@@ -38,12 +37,16 @@ func sandboxSpec(c config) (sandbox.Spec, error) {
 	s := sandbox.Spec{
 		Name: c.name, Image: c.image, MemoryMiB: c.memory, CPUs: c.cpus, DiskGiB: c.diskGiB,
 		Env: env, EnvRemove: staleEnv(c.state, env),
-		Egress: c.egress,
-		Disks:  map[string]uint32{},
+		Disks: map[string]uint32{},
 	}
-	if !c.proxy {
-		// Server mode's route to the broker; proxy mode needs none.
-		s.VsockSocket, s.VsockPort = filepath.Join(c.state, "broker.sock"), brokerPort
+	if !c.socket {
+		// In socket mode nothing: the broker decides, and the guest has no
+		// other way out.
+		s.Egress = c.egress
+	}
+	if !c.proxy || c.socket {
+		// The route to the broker; proxy mode needs none.
+		s.VsockSocket, s.VsockPort = brokerSocket(c.state), brokerPort
 	}
 	for _, mt := range c.mounts {
 		s.Mounts = append(s.Mounts, sandbox.Mount{Host: mt.Host, Guest: mt.Guest, ReadOnly: mt.ReadOnly, UID: guestUID})
@@ -57,7 +60,7 @@ func sandboxSpec(c config) (sandbox.Spec, error) {
 	} else if !os.IsNotExist(err) {
 		return s, err
 	}
-	if c.proxy {
+	if c.proxy && !c.socket {
 		// Every connection the policy allows goes to the broker, with the
 		// password, which the backend reads from this process's
 		// environment (newProxyPassword) on every start.

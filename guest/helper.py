@@ -20,6 +20,7 @@ This is no security boundary: the socket is the only way out with it or
 without it, and the broker decides.
 """
 import os
+import resource
 import socket
 import struct
 import sys
@@ -209,6 +210,9 @@ def listeners():
 
 
 def main():
+    # Each connection takes two files; the usual limit is 1,024.
+    most = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    resource.setrlimit(resource.RLIMIT_NOFILE, (most, most))
     udp, tcp = listeners()
     for port, s in tcp.items():
         target = DNS if port == 53 else f"{ADDR}:{port}"

@@ -59,7 +59,7 @@ type Track struct {
     Allowlist  []allowlist.Layer    // built-in layers; default allowlist.Base() alone
     Components map[string]string    // provision files added or replaced
     Guest      guest.Config         // the track's own guest settings, every start
-    BrokerMode string               // "server" (default) or "proxy": a new sandbox's mode without --broker
+    BrokerMode string               // "server" (default), "proxy" or "socket": a new sandbox's mode without JIG_BROKER_MODE
     Options    []jig.Option         // global options, each offering more providers (below)
 }
 ```

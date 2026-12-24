@@ -2,7 +2,8 @@
 
 *Design, 2026-12-24, read from the code at `5546e8d`. Built so far: steps 1
 to 4 (`egress/`, the proxy front end using it, `<cli> broker`, and the
-sandbox's helper, tested in gVisor).*
+sandbox's helper), and step 5 as an option (`JIG_BROKER_MODE=socket`), not yet
+run on microsandbox.*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
 gets a Unix socket, checks each connection's name against the allowlist,
@@ -128,7 +129,8 @@ func (d *Dialer) Dial(ctx context.Context, name string, port int) (net.Conn, err
 | `jig/brokerhost.go` | `startBroker` takes only the broker's part, and a listener |
 | `jig/main.go` | `<cli> broker <name>` |
 | `jig/denials.go` | The broker appends its denials. One that both layers see is recorded once |
-| `sandbox.Spec` | Nothing yet. A gVisor backend will need the socket's path |
+| `jig/helper.go` | Socket mode: starts the helper before provisioning, and waits for it |
+| `sandbox.Spec` | No change: with no `Egress` and a vsock route, the broker is the only way out. A gVisor backend will need the socket's path |
 
 The policy sits behind an atomic pointer, so the list can be replaced while
 connections are open.
@@ -219,15 +221,33 @@ the proxy. So the hook needs either a copy of the allowlist (today) or
 allow-by-default (`transparent-broker.md`, "Egress decided by the broker"),
 where a bug in our code or a change in microsandbox's opens egress.
 
-The helper avoids both. The guest gets:
+The helper avoids both. **Built 2026-12-24 as a third broker mode, `socket`**
+(`JIG_BROKER_MODE=socket` at create, or `Track.BrokerMode`). The guest gets:
 - a policy that denies all egress, with no rules;
 - the vsock route to `<state>/broker.sock`, which server mode already uses;
 - the helper, connecting over vsock in place of the mounted socket.
 
 A guest that skips the helper then reaches nothing. What it buys:
 - **A host can be allowed on a running sandbox,** without waiting for #1538.
-- **Code goes away:** `EgressRules`, the proxy hook with its port and password,
-  and the debug-log follower in `jig/denials.go`.
+- **Code goes away** once it's the only mode: `EgressRules`, the proxy hook
+  with its port and password, and the debug-log follower in `jig/denials.go`.
+  A socket-mode sandbox already uses none of them, and logs at microsandbox's
+  default level, not debug.
+
+What it costs:
+- **A connection to a bare address isn't in `<cli> denied`.** microsandbox
+  refuses it, and the broker never sees it.
+- **The image needs `python3`,** which the base image has. `JIG_PLAIN_IMAGE=1` is
+  refused.
+- **Provisioning goes through the helper too,** so the supervisor starts it
+  first, and gives up with the helper's log if it isn't ready in 30 seconds.
+
+Checked 2026-12-24 in Linux, with the real CLI, supervisor, base image and
+provisioning, over a stand-in for microsandbox (a privileged container with no
+network and a mounted socket in place of vsock): PyPI, npm, apt, GitHub reads, a
+refused merge, a host allowed and removed while it ran (the broker followed;
+the host itself wasn't reachable from there), a container's HTTPS, the
+helper killed, and a restart. *Not checked:* any of that on microsandbox.
 
 **Checked on the user's Mac, 2026-12-24** (Go SDK v0.8.5, `go run
 ./checks/socket-only`, a `python:3.13-alpine` sandbox): it works, first with a
@@ -291,7 +311,7 @@ Each step is a pull request that leaves microsandbox sandboxes working.
    stand-in in the gVisor spike, as `checks/gvisor/run.sh`. Built 2026-12-24, and
    checked on microsandbox with `checks/socket-only`, on the Mac, the same day.
 5. **microsandbox moves to the socket,** as a third way to create a sandbox at
-   first. Once it has held up in daily use, it becomes the default and the proxy
+   first: built 2026-12-24 (`JIG_BROKER_MODE=socket`), not yet run on the Mac. Once it has held up in daily use, it becomes the default and the proxy
    hook is removed. Existing sandboxes keep what they were created with.
 
 A gVisor `sandbox.Backend` comes after, with its own design: the image, the
