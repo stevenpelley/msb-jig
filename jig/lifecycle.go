@@ -85,8 +85,11 @@ func create(name string, c jigConfig, specs []string) {
 	}
 	warnReadWrite(ms)
 	mode := env("JIG_BROKER_MODE", track.BrokerMode)
-	if mode != modeServer && mode != modeProxy {
-		fail("JIG_BROKER_MODE=%s: want server or proxy", mode)
+	if !validBrokerMode(mode) {
+		fail("JIG_BROKER_MODE=%s: want server, proxy or socket", mode)
+	}
+	if mode == modeSocket && os.Getenv("JIG_PLAIN_IMAGE") == "1" {
+		fail("JIG_PLAIN_IMAGE=1 can't be used with JIG_BROKER_MODE=socket: the guest's way out needs python3, which a plain image doesn't have")
 	}
 	if exists(name) {
 		fail("%[1]s exists: %[2]s start %[1]s, or %[2]s rm %[1]s and create it again", name, cli())

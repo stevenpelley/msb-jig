@@ -23,6 +23,11 @@ import (
 //     the broker terminates those (its CA is trusted for them alone) and
 //     passes other connections on if the allowlist has their name. AWS too, at the AWS MCP
 //     Server's own host, which the broker answers itself. No vsock route.
+//   - socket (docs/broker-split.md; new, 2026-12-24): as proxy, but the
+//     broker's Unix socket, over a vsock route, is the guest's only way out.
+//     microsandbox denies everything else, and guest/helper.py carries the
+//     guest's DNS, HTTP and HTTPS to the socket. The broker's allowlist is
+//     the only one, so a change to it reaches a running sandbox.
 //
 // The track chooses it (Track.BrokerMode), and JIG_BROKER_MODE overrides
 // it at create. microsandbox fixes a sandbox's network at create, so the
@@ -32,6 +37,7 @@ import (
 const (
 	modeServer = "server"
 	modeProxy  = "proxy"
+	modeSocket = "socket"
 	// proxyPasswordEnv carries the proxy's password from the supervisor
 	// to microsandbox (SecretSourceEnv): never into the guest.
 	proxyPasswordEnv = "JIG_PROXY_PASSWORD"
@@ -56,11 +62,13 @@ func loadBrokerMode(state string) string {
 	if err != nil {
 		return modeServer
 	}
-	if strings.TrimSpace(string(b)) == modeProxy {
-		return modeProxy
+	if m := strings.TrimSpace(string(b)); validBrokerMode(m) {
+		return m
 	}
 	return modeServer
 }
+
+func validBrokerMode(m string) bool { return m == modeServer || m == modeProxy || m == modeSocket }
 
 // listenProxy listens on the sandbox's proxy port on loopback: the one
 // saved, or a free one, saved for the next start.

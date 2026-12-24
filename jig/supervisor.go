@@ -17,6 +17,7 @@ import (
 
 	"github.com/stevenpelley/msb-jig/allowlist"
 	"github.com/stevenpelley/msb-jig/broker/providers"
+	"github.com/stevenpelley/msb-jig/guest"
 	"github.com/stevenpelley/msb-jig/sandbox"
 )
 
@@ -34,7 +35,9 @@ import (
 // outbound proxy, on a loopback port, instead: every connection the
 // policy allows goes through it, and it terminates the providers' real
 // hosts; the guest has no route or bridge. Other egress is microsandbox's
-// policy, compiled from the allowlist. Network rules, mounts, the vsock
+// policy, compiled from the allowlist. In socket mode that proxy is on
+// <state>/broker.sock instead, microsandbox's policy denies everything, and a
+// helper in the guest (helper.go) uses the route. Network rules, mounts, the vsock
 // route and the proxy are set when the sandbox is created; rm and
 // create again to change them.
 //
@@ -64,7 +67,7 @@ import (
 
 const (
 	guestUser  = "agent"
-	brokerPort = 443 // server mode: the vsock port, and the guest's loopback port
+	brokerPort = 443 // the vsock port, and in server mode the guest's loopback port
 	guestCA    = "/usr/local/share/ca-certificates/msb-jig-broker-src.crt"
 	// guestBrokerCA is where provision.sh's broker component installs it.
 	guestBrokerCA = "/usr/local/share/ca-certificates/msb-jig-broker.crt"
@@ -87,10 +90,14 @@ type config struct {
 	mounts    []Mount  // host folders (mounts.go)
 	cas       []string // extra CA certificates, PEM (ca.go)
 	proxyAddr string   // in proxy mode, where the broker's proxy listens
+	// socket: the broker's mode is socket. proxy is set too: the providers
+	// and the guest's settings are the same.
+	socket bool
 }
 
 func loadConfig(name, state string) config {
-	c := config{brokerSettings: loadBrokerSettings(name, state, loadBrokerMode(state) == modeProxy)}
+	mode := loadBrokerMode(state)
+	c := config{brokerSettings: loadBrokerSettings(name, state, mode != modeServer), socket: mode == modeSocket}
 	c.image, _ = sandboxImage()
 	mem, err := strconv.ParseUint(env("JIG_MEMORY", "4096"), 10, 32)
 	if err != nil {
@@ -135,7 +142,8 @@ func allowlistFiles() []string {
 // user's own layer if there is one. The hosts of the providers the broker
 // serves are left out. In proxy mode they stay, and the providers' real
 // hosts are added on 443: microsandbox must allow them for their
-// connections to reach the broker, which decides. Only the SelfServed
+// connections to reach the broker, which decides (in socket mode it has no
+// list, and the broker's policy puts these hosts first anyway). Only the SelfServed
 // providers' go (AWS's): the agent reaches them through the broker alone.
 func allowed(b providers.Config) ([]allowlist.Entry, error) {
 	layers, err := allowlist.Layers(track.Allowlist, allowlistFiles()...)
@@ -195,22 +203,37 @@ func run(name, state string) {
 	defer sb.Close()
 	log.Info("sandbox running", "name", name, "created", created, "seconds", secondsSince(t0))
 
-	t0 = time.Now()
-	if err := provision(ctx, sb, c, log); err != nil {
-		_ = sb.Stop(context.Background(), 30*time.Second)
-		fail("provision: %v", err)
-	}
-	log.Info("provisioned", "seconds", secondsSince(t0))
 	stopped := make(chan struct{})
 	go func() {
 		res, err := sb.Wait(context.Background())
 		log.Info("sandbox stopped", "result", res, "err", err)
 		close(stopped)
 	}()
+	var jobsDone sync.WaitGroup
+	if c.socket {
+		// Before provisioning, which may download.
+		if err := sb.WriteFile(ctx, helperFile, guest.Helper); err != nil {
+			_ = sb.Stop(context.Background(), 30*time.Second)
+			fail("the helper: %v", err)
+		}
+		jobsDone.Add(1)
+		go func() { defer jobsDone.Done(); keep(ctx, sb, log, stopped, "helper", helperJob) }()
+		if err := awaitHelper(ctx, sb); err != nil {
+			_ = sb.Stop(context.Background(), 30*time.Second)
+			fail("%v", err)
+		}
+	}
+
+	t0 = time.Now()
+	if err := provision(ctx, sb, c, log); err != nil {
+		_ = sb.Stop(context.Background(), 30*time.Second)
+		fail("provision: %v", err)
+	}
+	log.Info("provisioned", "seconds", secondsSince(t0))
 	// Server mode's bridge to the broker, and dockerd: root exec jobs,
 	// restarted if they end (there's no systemd; the guest's init is
 	// microsandbox's). Proxy mode needs no bridge: microsandbox sends
-	// the guest's connections to the broker.
+	// the guest's connections to the broker. Socket mode has the helper.
 	jobs := map[string]string{}
 	if !c.proxy {
 		jobs["bridge"] = hostsLine(c) + fmt.Sprintf(
@@ -228,9 +251,11 @@ func run(name, state string) {
 		}
 		jobs["sshd"] = sshdJob
 	}
-	var jobsDone sync.WaitGroup
-	jobsDone.Add(1)
-	go func() { defer jobsDone.Done(); followDenials(ctx, name, state, logStart, log, stopped) }()
+	if !c.socket {
+		// In socket mode the broker sees, and records, every name.
+		jobsDone.Add(1)
+		go func() { defer jobsDone.Done(); followDenials(ctx, name, state, logStart, log, stopped) }()
+	}
 	for name, cmd := range jobs {
 		jobsDone.Add(1)
 		go func() { defer jobsDone.Done(); keep(ctx, sb, log, stopped, name, cmd) }()

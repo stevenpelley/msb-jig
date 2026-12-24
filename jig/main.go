@@ -140,10 +140,12 @@ Rarely:
                           items and this command
 
 Environment, read by create:
-  JIG_BROKER_MODE=server|proxy
+  JIG_BROKER_MODE=server|proxy|socket
                           how the guest reaches the broker, default `+track.BrokerMode+`: server
-                          (broker.internal names) or proxy (microsandbox's outbound
-                          proxy; the providers' hosts by their own names)
+                          (broker.internal names), proxy (microsandbox's outbound
+                          proxy; the providers' hosts by their own names) or socket
+                          (as proxy, but the broker is the only way out, so changes
+                          to the allowlist's files apply while it runs; new)
   JIG_PLAIN_IMAGE=1       start from plain `+track.BaseImage+` and install everything in the
                           guest at the first start (minutes), without Docker or Podman
 and by build and create: JIG_KEEP_IMAGES=1 keeps the images a build replaces,

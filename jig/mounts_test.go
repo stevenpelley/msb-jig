@@ -94,8 +94,10 @@ func TestLoadBrokerMode(t *testing.T) {
 	if got := loadBrokerMode(state); got != modeServer {
 		t.Errorf("default mode %q", got)
 	}
-	writeBrokerMode(state, modeProxy)
-	if got := loadBrokerMode(state); got != modeProxy {
-		t.Errorf("written proxy, read %q", got)
+	for _, m := range []string{modeProxy, modeSocket, modeServer} {
+		writeBrokerMode(state, m)
+		if got := loadBrokerMode(state); got != m {
+			t.Errorf("written %s, read %q", m, got)
+		}
 	}
 }

@@ -44,9 +44,28 @@ func loadBrokerSettings(name, state string, proxy bool) brokerSettings {
 // startBroker serves the broker for c: in server mode on
 // <state>/broker.sock, which the guest reaches through the vsock route;
 // in proxy mode as the sandbox's outbound proxy on a loopback port
-// (c.proxyAddr), with no socket. It returns what it listens on, and a
-// function that closes everything.
+// (c.proxyAddr), with no socket; in socket mode the same proxy on
+// <state>/broker.sock. It returns what it listens on, and a function that
+// closes everything.
 func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func(), error) {
+	if c.socket {
+		px, closeProxy, err := newProxy(ctx, c.brokerSettings, "", log)
+		if err != nil {
+			return "", nil, err
+		}
+		// The socket is the user's alone, and only this sandbox has a route
+		// to it.
+		px.NoPassword = true
+		sock := brokerSocket(c.state)
+		l, err := broker.ListenUnix(sock)
+		if err != nil {
+			closeProxy()
+			return "", nil, err
+		}
+		go func() { _ = px.Serve(l) }()
+		log.Info("broker proxy ready", "addr", sock, "hosts", c.broker.Hosts())
+		return sock, func() { l.Close(); os.Remove(sock); closeProxy() }, nil
+	}
 	if c.proxy {
 		px, closeProxy, err := newProxy(ctx, c.brokerSettings, newProxyPassword(), log)
 		if err != nil {
@@ -80,7 +99,7 @@ func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func
 	return sock, func() { srv.Close(); os.Remove(sock) }, nil
 }
 
-// brokerSocket is server mode's Unix socket.
+// brokerSocket is server and socket mode's Unix socket.
 func brokerSocket(state string) string { return filepath.Join(state, "broker.sock") }
 
 // aloneSocket is the socket of a broker without a sandbox of ours
@@ -110,8 +129,8 @@ func newProxy(ctx context.Context, b brokerSettings, password string, log *slog.
 	if err != nil {
 		return nil, nil, err
 	}
-	// The allowlist here too, though microsandbox checks its own copy
-	// first (docs/broker-split.md).
+	// The allowlist here too, though in proxy mode microsandbox checks its
+	// own copy first (docs/broker-split.md).
 	policy := egress.Policy{Brokered: b.broker.Hosts(), Allow: b.egress}
 	px := broker.NewProxy(&broker.Server{Providers: ps}, ca, policy, password, log)
 	px.Denied = denied
