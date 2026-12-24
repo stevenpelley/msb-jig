@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stevenpelley/msb-jig/agent"
+	"github.com/stevenpelley/msb-jig/sandbox"
 )
 
 var (
@@ -58,7 +59,7 @@ func sandboxState(name string) string {
 	if !nameRE.MatchString(name) {
 		fail("name must be lowercase letters, digits and dashes, at most 31 characters")
 	}
-	setRuntimePaths()
+	sandbox.FindRuntime()
 	return filepath.Join(stateRoot(), name)
 }
 
@@ -163,32 +164,6 @@ func clearSandboxState(name, state string) {
 	// And the broker's CA, which only that sandbox trusted: the next
 	// one gets its own, constrained to the names its mode needs.
 	_ = os.RemoveAll(filepath.Join(state, "broker-ca"))
-}
-
-// setRuntimePaths points the SDK at a Homebrew install, which it doesn't
-// find on its own (it looks in ~/.microsandbox).
-func setRuntimePaths() {
-	if os.Getenv("MSB_PATH") != "" {
-		return
-	}
-	home, _ := os.UserHomeDir()
-	if _, err := os.Stat(filepath.Join(home, ".microsandbox", "bin", "msb")); err == nil {
-		return
-	}
-	p, err := exec.LookPath("msb")
-	if err != nil {
-		return
-	}
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		p = r
-	}
-	libexec := filepath.Join(filepath.Dir(filepath.Dir(p)), "libexec")
-	if _, err := os.Stat(filepath.Join(libexec, "msb")); err == nil {
-		os.Setenv("MSB_PATH", filepath.Join(libexec, "msb"))
-		if libs, _ := filepath.Glob(filepath.Join(libexec, "libkrunfw.*.dylib")); len(libs) > 0 {
-			os.Setenv("MSB_LIBKRUNFW_PATH", libs[0])
-		}
-	}
 }
 
 // --- the supervisor in the background ---
