@@ -34,6 +34,7 @@ const testPassword = "proxy-password"
 // and deb.example:80, whose splices all go to upstream (a stand-in for
 // the hosts).
 type proxyEnv struct {
+	proxy  *Proxy
 	addr   string
 	ca     *CA
 	dials  atomic.Int32
@@ -93,6 +94,7 @@ func newProxyEnv(t *testing.T, upstream net.Listener) *proxyEnv {
 		policy.Allow = append(policy.Allow, en)
 	}
 	p := NewProxy(&Server{Providers: map[string]http.Handler{"github.com": provider}}, ca, policy, testPassword, slog.New(slog.NewJSONHandler(&e.log, nil)))
+	e.proxy = p
 	p.FirstWait = 200 * time.Millisecond
 	p.Dial = func(_ context.Context, name string, port int) (net.Conn, error) {
 		e.dials.Add(1)
@@ -531,5 +533,91 @@ func TestProxyRefusesNamelessProtocols(t *testing.T) {
 	}
 	if e.dials.Load() != 0 {
 		t.Error("a connection with no name was dialed")
+	}
+}
+
+// Without a password only when told so; an empty one lets nobody in.
+func TestProxyNoPassword(t *testing.T) {
+	ca, err := NewCA("test", "github.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, open := range []bool{false, true} {
+		p := NewProxy(http.NotFoundHandler(), ca, egress.Policy{Brokered: []string{"github.com"}}, "", nil)
+		p.NoPassword = open
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() { _ = p.Serve(l) }()
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(c, "CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\nProxy-Authorization: Basic "+
+			base64.StdEncoding.EncodeToString([]byte(ProxyUser+":"))+"\r\n\r\n")
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		want := map[bool]int{false: http.StatusProxyAuthRequired, true: http.StatusOK}[open]
+		if err != nil || resp.StatusCode != want {
+			t.Errorf("NoPassword %v: %v %v, want %d", open, resp, err, want)
+		}
+		c.Close()
+		l.Close()
+		p.Close()
+	}
+}
+
+func TestProxySetAllowAndDenied(t *testing.T) {
+	up := httptest.NewTLSServer(http.NotFoundHandler())
+	defer up.Close()
+	e := newProxyEnv(t, up.Listener)
+	type refusal struct {
+		host string
+		port int
+	}
+	refused := make(chan refusal, 10)
+	e.proxy.Denied = func(host string, port int, reason string) {
+		if reason == "" {
+			t.Error("no reason")
+		}
+		refused <- refusal{host, port}
+	}
+	const target = "203.0.113.1:443"
+	if _, err := e.hello(t, target, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	// An open connection outlives the change.
+	open, obr := e.connect(t, target)
+	tc := tls.Client(&prefixConn{Conn: open, r: obr}, &tls.Config{InsecureSkipVerify: true, ServerName: "example.com"})
+	if err := tc.Handshake(); err != nil {
+		t.Fatal(err)
+	}
+	en, err := allowlist.ParseEntry("new.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.proxy.SetAllow([]allowlist.Entry{en})
+	if _, err := e.hello(t, target, "new.example"); err != nil {
+		t.Errorf("an added host: %v", err)
+	}
+	if _, err := e.hello(t, target, "example.com"); err == nil {
+		t.Error("a removed host still connects")
+	}
+	if got, err := e.hello(t, target, "github.com"); err != nil || got != "github.com" {
+		t.Errorf("a brokered host after SetAllow: %q %v", got, err)
+	}
+	_, _ = io.WriteString(tc, "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
+	if resp, err := http.ReadResponse(bufio.NewReader(tc), nil); err != nil || resp.StatusCode != http.StatusNotFound {
+		t.Errorf("the open connection: %v %v", resp, err)
+	}
+	if r := <-refused; r != (refusal{"example.com", 443}) {
+		t.Errorf("Denied: %+v", r)
+	}
+	// Nothing names it: the address.
+	c, br := e.connect(t, "203.0.113.1:22")
+	_, _ = c.Write([]byte("\x00"))
+	_, _ = io.ReadAll(br)
+	if r := <-refused; r != (refusal{"203.0.113.1", 22}) {
+		t.Errorf("Denied: %+v", r)
 	}
 }

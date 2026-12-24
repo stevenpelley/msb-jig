@@ -16,8 +16,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/stevenpelley/msb-jig/allowlist"
 	"github.com/stevenpelley/msb-jig/egress"
 )
 
@@ -52,11 +54,18 @@ const ProxyUser = "jig"
 // Proxy is the CONNECT front end. Create it with NewProxy.
 type Proxy struct {
 	password string
-	policy   egress.Policy
+	policy   atomic.Pointer[egress.Policy]
 	tls      *tls.Config
 	log      *slog.Logger
 	conns    *connListener
 	srv      *http.Server
+	// NoPassword serves connections without the password, for a listener
+	// only the sandbox can reach (ListenUnix). Set it, and the fields below,
+	// before Serve.
+	NoPassword bool
+	// Denied, if set, is told of each connection refused for where it goes:
+	// the name, or the CONNECT's address if there is none.
+	Denied func(host string, port int, reason string)
 	// Dial opens a spliced connection to a name the policy allowed
 	// (egress.Dialer's; tests replace it).
 	Dial func(ctx context.Context, name string, port int) (net.Conn, error)
@@ -69,8 +78,9 @@ type Proxy struct {
 // TLS under ca, splices what the policy allows and refuses the rest.
 // password is what microsandbox sends as ProxyUser's.
 func NewProxy(handler http.Handler, ca *CA, policy egress.Policy, password string, log *slog.Logger) *Proxy {
-	p := &Proxy{password: password, policy: policy, log: log, conns: newConnListener(), FirstWait: 3 * time.Second,
+	p := &Proxy{password: password, log: log, conns: newConnListener(), FirstWait: 3 * time.Second,
 		Dial: new(egress.Dialer).Dial}
+	p.policy.Store(&policy)
 	p.tls = ca.TLSConfig(policy.Brokered)
 	// gh negotiates h2; http.Server answers it on a *tls.Conn whose
 	// config offers it.
@@ -79,6 +89,12 @@ func NewProxy(handler http.Handler, ca *CA, policy egress.Policy, password strin
 	p.srv = &http.Server{Handler: handler, ReadHeaderTimeout: 30 * time.Second}
 	go func() { _ = p.srv.Serve(p.conns) }()
 	return p
+}
+
+// SetAllow replaces the policy's allowlist, for connections from now on;
+// open ones stay. The brokered names are fixed.
+func (p *Proxy) SetAllow(entries []allowlist.Entry) {
+	p.policy.Store(&egress.Policy{Brokered: p.policy.Load().Brokered, Allow: entries})
 }
 
 // Serve accepts CONNECTs on l until it's closed.
@@ -109,7 +125,7 @@ func (p *Proxy) handle(c net.Conn) {
 		p.answer(c, "405 Method Not Allowed", "", "proxy", "method", req.Method)
 		return
 	}
-	if !p.authorized(req.Header.Get("Proxy-Authorization")) {
+	if !p.NoPassword && !p.authorized(req.Header.Get("Proxy-Authorization")) {
 		p.answer(c, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"msb-jig\"\r\n", "proxy", "target", target)
 		return
 	}
@@ -118,14 +134,15 @@ func (p *Proxy) handle(c net.Conn) {
 		p.answer(c, "400 Bad Request", "", "proxy", "target", target)
 		return
 	}
+	policy := p.policy.Load() // one list for the whole decision
 	// named is the decision for a target that is a name; for an address it
 	// waits for the client's first bytes.
 	_, err = netip.ParseAddr(host)
 	byName := err != nil
 	var named egress.Decision
 	if byName {
-		if named = p.policy.Decide(host, port); named.Action == egress.Deny {
-			p.logf("refuse", target, "proxy", named.Name, "reason", named.Reason)
+		if named = policy.Decide(host, port); named.Action == egress.Deny {
+			p.denied(target, "proxy", named.Name, named.Reason)
 			forbid(c, named.Reason)
 			return
 		}
@@ -136,7 +153,7 @@ func (p *Proxy) handle(c net.Conn) {
 	}
 	// decide is the decision for the name in the client's first bytes.
 	decide := func(name string) egress.Decision {
-		d := p.policy.Decide(name, port)
+		d := policy.Decide(name, port)
 		if byName && d.Name != named.Name {
 			return egress.Decision{Name: d.Name, Reason: "the connection is for " + strconv.Quote(name) + ", but the CONNECT named " + named.Name}
 		}
@@ -187,7 +204,7 @@ func (p *Proxy) handle(c net.Conn) {
 		if d.Action == egress.Terminate {
 			why = d.Name + " is brokered; use https"
 		}
-		p.logf("refuse", target, "http", name, "reason", why)
+		p.denied(target, "http", name, why)
 		forbid(c, why)
 	case named.Action == egress.Splice:
 		p.splice(in, target, "other", named.Name, port)
@@ -240,8 +257,20 @@ func (p *Proxy) answer(c net.Conn, status, headers string, kind string, kv ...an
 }
 
 func (p *Proxy) refuse(c net.Conn, target, kind, name, why string) {
-	p.logf("refuse", target, kind, name, "reason", why)
+	p.denied(target, kind, name, why)
 	c.Close()
+}
+
+// denied logs a refusal and tells Denied.
+func (p *Proxy) denied(target, kind, name, why string) {
+	p.logf("refuse", target, kind, name, "reason", why)
+	if p.Denied != nil {
+		host, port, _ := splitTarget(target)
+		if name != "" {
+			host = name
+		}
+		p.Denied(host, port, why)
+	}
 }
 
 func (p *Proxy) logf(action, target, kind, name string, kv ...any) {

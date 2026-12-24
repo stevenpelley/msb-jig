@@ -123,6 +123,13 @@ When something's wrong:
   allowlist               the hosts a new sandbox may reach (base, JIG_LAYERS,
                           ~/.`+c+`/allowlist.yaml)
 
+Without a sandbox of `+c+`'s, for one another tool runs:
+  broker <name>           serve the broker alone, in the foreground: an HTTP CONNECT proxy
+                          on ~/.`+c+`/<name>/broker.sock, which reaches the allowlist's
+                          hosts and the providers. Changes to the allowlist's files apply
+                          while it runs. Give the sandbox that socket and no network;
+                          it prints what else the sandbox needs
+
 Rarely:
   ca [<pem-file>...|--clear]
                           extra CA certificates the sandboxes trust, such as a
@@ -299,7 +306,7 @@ func Main(t Track) {
 			usage()
 		}
 		code(args[0], sandboxState(args[0]), args[1:])
-	case "start", "stop", "ssh-config", "denied":
+	case "start", "stop", "ssh-config", "denied", "broker":
 		if len(args) != 1 {
 			usage()
 		}
@@ -313,6 +320,8 @@ func Main(t Track) {
 			fmt.Print(sshConfig(name, state))
 		case "denied":
 			denied(state)
+		case "broker":
+			brokerCmd(name, state)
 		}
 	default:
 		usage()
@@ -384,7 +393,7 @@ func agentCmd() string { return track.Agent.Command() }
 // commands are the CLI's own commands, which the agent's and the
 // editor's can't be.
 var commands = []string{"create", "start", "ssh", "stop", "rm", "setup", "login", "logout", "build",
-	"denied", "allowlist", "ca", "ssh-config", "self", "editor", "agent", "help"}
+	"denied", "allowlist", "broker", "ca", "ssh-config", "self", "editor", "agent", "help"}
 
 // allowlistCmd prints the hosts a new sandbox would reach: the base, the
 // JIG_LAYERS files and the user's layer, less the hosts of the providers

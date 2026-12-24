@@ -1,8 +1,8 @@
 # A standalone broker that decides egress
 
 *Design, 2026-12-24, read from the code at `5546e8d`. Built so far: steps 1
-and 2 (`egress/`, and the proxy front end using it). The sandbox-side helper was tested in
-gVisor the same day (runsc 20261224.0; `spikes/gvisor/transparent-run.sh`).*
+to 3 (`egress/`, the proxy front end using it, and `<cli> broker`). The
+sandbox-side helper was tested in gVisor the same day (runsc 20261224.0; `spikes/gvisor/transparent-run.sh`).*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
 gets a Unix socket, checks each connection's name against the allowlist,
@@ -136,8 +136,10 @@ connections are open.
 ## Running it standalone
 
 `<cli> broker <name>` serves one sandbox's broker in the foreground, on
-`<state>/broker.sock` (mode 0600, in a 0700 directory), and prints the socket
-and CA paths. It takes the same per-sandbox lock as the supervisor.
+`<state>/broker.sock` (mode 0600, in a 0700 directory), and prints what the
+sandbox needs: the socket, the CA, and `guest.json` (its `guest.Config`). It
+takes the same per-sandbox lock as the supervisor, and `<cli> stop <name>` stops
+it too. It refuses the name of a sandbox `<cli>` made.
 
 - **A track's command, not a separate program.** Providers, logins and the
   built-in allowlist are Go values in `Track`. A generic binary would need its
@@ -145,9 +147,10 @@ and CA paths. It takes the same per-sandbox lock as the supervisor.
   `JIG_*_TOKEN_COMMAND` variables supply credentials.
 - **One broker per sandbox.** The socket identifies the sandbox, so there's no
   token to pass and none to steal.
-- **Changing the allowlist:** the broker rereads its files when they change
-  and keeps the old list if the new one doesn't parse. This takes effect at once
-  where the broker is the only filter. On microsandbox it can only narrow,
+- **Changing the allowlist:** the broker looks at its files every 2 seconds,
+  rereads them when they change, and keeps the old list if the new one doesn't
+  parse. Open connections stay. The supervisor's broker does the same. This takes
+  effect at once where the broker is the only filter. On microsandbox it can only narrow,
   until step 5.
 
 What the sandbox needs besides the socket is what provisioning installs now:
@@ -256,11 +259,13 @@ Each step is a pull request that leaves microsandbox sandboxes working.
    v0.8.5) with GitHub, GitLab, AWS and Claude: reads, a branch pushed and
    deleted, refused writes, a long model response, apt, npm, PyPI and Docker.
    A host taken off the list was refused by the broker after a restart, while
-   microsandbox still allowed it. The password stays required until step 3 adds
-   the Unix socket.
+   microsandbox still allowed it. The password stays required on the TCP
+   listener.
 3. **`<cli> broker <name>`:** the config split, the Unix socket, the broker's
-   own denials, rereading the allowlist. Tested with `curl --proxy` and no
-   sandbox.
+   own denials, rereading the allowlist. Built 2026-12-24. Tested in Linux with a
+   container that has no network, only the socket and `checks/socket-only`'s
+   helper: a spliced host, GitHub reads, a refused merge, and a host allowed
+   while it ran. Not yet run on the Mac.
 4. **The helper and DNS answers,** then the real broker in place of the
    stand-in in the gVisor spike, as a script in `checks/`.
 5. **microsandbox moves to the socket,** as a third way to create a sandbox at

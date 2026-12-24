@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -79,6 +80,30 @@ func runtimeLog(name string) string {
 		home = filepath.Join(h, ".microsandbox")
 	}
 	return filepath.Join(home, "sandboxes", name, "logs", "runtime.log")
+}
+
+// denialLog returns a function that appends the broker's own refusals to
+// <state>/denials.jsonl, beside microsandbox's (which never reach the
+// broker, so none is there twice), and one that closes it. Repeats of a
+// host within a second are kept once.
+func denialLog(state, client string) (add func(host string, port int, reason string), closeLog func(), err error) {
+	out, err := os.OpenFile(filepath.Join(state, "denials.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, nil, err
+	}
+	var mu sync.Mutex
+	var last Denial
+	return func(host string, port int, reason string) {
+		mu.Lock()
+		defer mu.Unlock()
+		d := Denial{Time: time.Now().UTC(), Client: client, Method: "connect", Host: host, Port: port, Reason: "broker: " + reason}
+		if d.Host == last.Host && d.Port == last.Port && d.Time.Sub(last.Time) < time.Second {
+			return
+		}
+		last = d
+		b, _ := json.Marshal(d)
+		_, _ = out.Write(append(b, '\n'))
+	}, func() { out.Close() }, nil
 }
 
 // followDenials reads from off (where the log ended before this
@@ -202,6 +227,7 @@ func denied(state string) {
 		fmt.Printf("%s  %-40s %4d×%s\n", a.last.Local().Format("2006-01-02 15:04:05"), a.host, a.n, port)
 	}
 	if len(list) > 0 {
-		fmt.Println("\nTo allow a host: add it to a layer file, pass it in JIG_LAYERS, then " + cli() + " rm and create (rules are fixed at create).")
+		fmt.Println("\nTo allow a host: add it to " + userAllowlist() + " (or a layer file in JIG_LAYERS), then " + cli() +
+			" rm and create the sandbox: microsandbox's rules are fixed at create. A broker of its own (" + cli() + " broker) picks it up by itself.")
 	}
 }
