@@ -1,0 +1,44 @@
+{
+ "runtimes": {
+  "runsc": {
+   "path": "/opt/runsc/runsc",
+   "runtimeArgs": [
+    "--net-raw",
+    "--allow-packet-socket-write"
+   ]
+  },
+  "runsc-plain": {
+   "path": "/opt/runsc/runsc"
+  },
+  "runsc-hostnet": {
+   "path": "/opt/runsc/runsc",
+   "runtimeArgs": [
+    "--network=host"
+   ]
+  },
+  "runsc-nft": {
+   "path": "/opt/runsc/runsc",
+   "runtimeArgs": [
+    "--net-raw",
+    "--allow-packet-socket-write",
+    "--TESTONLY-nftables"
+   ]
+  },
+  "runsc-uds": {
+   "path": "/opt/runsc/runsc",
+   "runtimeArgs": [
+    "--net-raw",
+    "--allow-packet-socket-write",
+    "--host-uds=open"
+   ]
+  },
+  "runsc-disk": {
+   "path": "/opt/runsc/runsc",
+   "runtimeArgs": [
+    "--net-raw",
+    "--allow-packet-socket-write",
+    "--overlay2=none"
+   ]
+  }
+ }
+}
