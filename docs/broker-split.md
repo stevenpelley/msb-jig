@@ -208,11 +208,25 @@ A guest that skips the helper then reaches nothing. What it buys:
 - **Code goes away:** `EgressRules`, the proxy hook with its port and password,
   and the debug-log follower in `jig/denials.go`.
 
-*Unverified, to check on the Mac:* `go run ./checks/socket-only` covers vsock
-under a deny-all policy; whether the guest keeps our `/etc/resolv.conf`; every
-other way out; throughput, many connections and quiet streams; and that msb's
-SSH server answers. It doesn't log in over SSH or open an editor. Its control,
-`-engine docker` (a container with `--network none`), passes.
+**Checked on the user's Mac, 2026-12-24** (Go SDK v0.8.5, `go run
+./checks/socket-only`, a `python:3.13-alpine` sandbox): it works.
+
+| Check | Result |
+|---|---|
+| HTTPS to an allowed host, over vsock with everything denied | 200 |
+| A host that isn't listed | Refused by the broker |
+| TCP to outside addresses; to the Mac's loopback by the gateway and the host alias | Connection refused; the Mac's listener saw nothing |
+| DNS to a public resolver and to microsandbox's own | No answers |
+| 1 GB down, 200 MB up | 166 and 186 MB/s. Without the helper's relay, 163 MB/s down: vsock is the limit, not Python |
+| 2,000 connections, one and 100 at a time | 980 and 1,167 a second, none failed |
+| A stream of 100 ms ticks; one after 45 s of silence | No gap over 104 ms |
+| `/etc/resolv.conf` | Ours stayed for the run. **A restart puts microsandbox's back,** so the helper must run at every start |
+| `msb ssh serve --stdio` | Answers |
+
+*Not checked:* logging in over SSH or opening an editor this way; Docker inside
+the guest using the helper; IPv6 (the sandbox had no IPv6 route); how the
+throughput compares with today's proxy hook. Run it again on every microsandbox
+upgrade.
 
 ## Limits
 
@@ -256,8 +270,8 @@ ARP watcher, mounts, SSH for the editor, and least privileges.
   microsandbox's own allowlist stays only until step 5.
 - **Open: what the helper is written in.** Python, like the spike's, is
   simplest to ship; a Go binary has to be built for the guest. Speed probably
-  doesn't decide it: over a mounted socket, in Docker, Python relayed about
-  2 GB/s, and 2,000 connections at 1,300–1,500 a second. vsock isn't measured.
+  doesn't decide it: Python relayed about 2 GB/s over a mounted socket in
+  Docker, and over vsock it was as fast as no relay at all.
 
 ## Sources
 
