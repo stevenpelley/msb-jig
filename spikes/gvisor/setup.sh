@@ -17,7 +17,7 @@ docker save spike-api postgres:17-alpine python:3.13-alpine -o "$CACHE/images.ta
 docker rm -f gvhost >/dev/null 2>&1 || true
 docker run -d --privileged --name gvhost -v gvhost:/var/lib/docker -v "$HERE:/spike:ro" -v "$CACHE:/cache:ro" \
   -v "$CACHE/runsc:/opt/runsc:ro" -v "$HERE/daemon.json:/etc/docker/daemon.json:ro" \
-  --entrypoint dind docker:29-dind dockerd -H unix:///var/run/docker.sock >/dev/null
+  ${GVHOST_ARGS:-} --entrypoint dind docker:29-dind dockerd -H unix:///var/run/docker.sock >/dev/null
 until docker exec gvhost docker info >/dev/null 2>&1; do sleep 1; done
 docker save spike-sandbox | docker exec -i gvhost docker load
 docker exec gvhost docker load -qi /cache/images.tar

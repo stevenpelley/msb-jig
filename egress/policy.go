@@ -78,6 +78,18 @@ func (p Policy) Decide(name string, port int) Decision {
 	return Decision{Name: n, Reason: fmt.Sprintf("%s:%d is not on the allowlist", n, port)}
 }
 
+// Reach decides whether name can be reached at all, on 443 or 80, for a
+// DNS answer: the connection itself is decided when it comes.
+func (p Policy) Reach(name string) Decision {
+	d := p.Decide(name, 443)
+	if d.Action == Deny {
+		if h := p.Decide(name, 80); h.Action != Deny {
+			return h
+		}
+	}
+	return d
+}
+
 // NormalName is a hostname in the form the policy compares and the dialer
 // resolves: lowercase, without the final dot of an absolute name. It
 // reports false for anything but a DNS name: an IP address in any

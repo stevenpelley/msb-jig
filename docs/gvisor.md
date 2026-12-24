@@ -128,12 +128,11 @@ no engine-specific network policy to compile. It's the idea in
 design's main worry: the engine here allows nothing by default, so a bug in
 our code can expose what the broker reaches, but not a direct route.
 
-**Clients don't need proxy settings** (`transparent-run.sh`). A helper in the
-sandbox (`shim.py`) resolves every name to one loopback address and relays
-ports 80 and 443 to the socket; the broker reads the name from the SNI or
-`Host`. The sandbox, nested containers, `docker pull` and image builds all
-got out with no proxy variables set, and the Compose checks passed. The design
-is in `broker-split.md`.
+**Clients don't need proxy settings** (`checks/gvisor/run.sh`). A helper in the
+sandbox (`guest/helper.py`) is its DNS server, and relays ports 80 and 443 to
+the socket; the broker takes the name from the TLS server name or `Host`. This
+works for containers and image builds with no settings either. The design, with the
+results, is in `broker-split.md`.
 
 What it costs:
 - Only ports 80 and 443 get out, which is all the allowlist accepts anyway.
