@@ -136,7 +136,7 @@ connections are open.
 ## Running it standalone
 
 `<cli> broker <name>` serves one sandbox's broker in the foreground, on
-`<state>/broker.sock` (mode 0600, in a 0700 directory), and prints what the
+`<state>/socket/broker.sock` (mode 0600), and prints what the
 sandbox needs: the socket, the CA, and `guest.json` (its `guest.Config`). It
 takes the same per-sandbox lock as the supervisor, and `<cli> stop <name>` stops
 it too. It refuses the name of a sandbox `<cli>` made.
@@ -145,6 +145,9 @@ it too. It refuses the name of a sandbox `<cli>` made.
   built-in allowlist are Go values in `Track`. A generic binary would need its
   own configuration format for all three. Without a Keychain, the existing
   `JIG_*_TOKEN_COMMAND` variables supply credentials.
+- **The socket has a folder of its own,** for an engine to mount. A mounted socket
+  file is dead once the broker restarts, and the state directory holds the CA's
+  private key.
 - **One broker per sandbox.** The socket identifies the sandbox, so there's no
   token to pass and none to steal.
 - **Changing the allowlist:** the broker looks at its files every 2 seconds,

@@ -80,9 +80,14 @@ func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func
 	return sock, func() { srv.Close(); os.Remove(sock) }, nil
 }
 
-// brokerSocket is the broker's Unix socket: server mode's, or that of a
-// broker without a sandbox of ours (brokerCmd).
+// brokerSocket is server mode's Unix socket.
 func brokerSocket(state string) string { return filepath.Join(state, "broker.sock") }
+
+// aloneSocket is the socket of a broker without a sandbox of ours
+// (brokerCmd), in a folder of its own: a sandbox that mounts the folder
+// still reaches the broker after it restarts and makes a new socket, and
+// the state directory has the CA's key.
+func aloneSocket(state string) string { return filepath.Join(state, "socket", "broker.sock") }
 
 // newProxy is the CONNECT front end over b's providers and allowlist, not
 // yet serving. Until closed it follows the allowlist's files, and records
@@ -208,7 +213,7 @@ func serveBroker(ctx context.Context, b brokerSettings, out io.Writer, log *slog
 	if err := os.WriteFile(guestFile, settings, 0o600); err != nil {
 		return err
 	}
-	sock := brokerSocket(b.state)
+	sock := aloneSocket(b.state)
 	l, err := broker.ListenUnix(sock)
 	if err != nil {
 		return err
@@ -216,7 +221,9 @@ func serveBroker(ctx context.Context, b brokerSettings, out io.Writer, log *slog
 	defer os.Remove(sock)
 	fmt.Fprintf(out, `serving %[1]s's broker; Ctrl-C stops it
   socket:    %[2]s
-             an HTTP CONNECT proxy, with no password: give it to this sandbox only
+             an HTTP CONNECT proxy, with no password: give it to this sandbox only.
+             To mount it, mount its folder, so that it survives a restart of the broker;
+             never the folder above, which has the CA's private key
   CA:        %[3]s
              for the sandbox to trust, for %[4]v
   settings:  %[5]s

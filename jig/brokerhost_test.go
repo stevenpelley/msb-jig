@@ -66,7 +66,7 @@ func TestServeBroker(t *testing.T) {
 	var out, logs syncBuffer
 	done := make(chan error, 1)
 	go func() { done <- serveBroker(ctx, b, &out, slog.New(slog.NewJSONHandler(&logs, nil))) }()
-	sock := brokerSocket(b.state)
+	sock := aloneSocket(b.state)
 	eventually(t, "the socket", func() bool { fi, err := os.Stat(sock); return err == nil && fi.Mode().Perm() == 0o600 })
 
 	connect := func(target string) (int, string) {

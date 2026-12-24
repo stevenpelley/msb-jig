@@ -125,7 +125,7 @@ When something's wrong:
 
 Without a sandbox of `+c+`'s, for one another tool runs:
   broker <name>           serve the broker alone, in the foreground: an HTTP CONNECT proxy
-                          on ~/.`+c+`/<name>/broker.sock, which reaches the allowlist's
+                          on ~/.`+c+`/<name>/socket/broker.sock, which reaches the allowlist's
                           hosts and the providers. Changes to the allowlist's files apply
                           while it runs. Give the sandbox that socket and no network;
                           it prints what else the sandbox needs
