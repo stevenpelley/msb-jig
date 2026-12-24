@@ -100,6 +100,7 @@ func check(engine string, quick bool) error {
 	var hop string // how the helper reaches the socket
 	switch engine {
 	case "microsandbox":
+		sandbox.FindRuntime()
 		backend, hop = sandbox.Microsandbox{}, fmt.Sprintf("vsock:2:%d", vsockPort)
 	case "docker":
 		backend, hop = dockerBackend{}, "unix:/broker/broker.sock"

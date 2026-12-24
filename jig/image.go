@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/stevenpelley/msb-jig/guest"
+	"github.com/stevenpelley/msb-jig/sandbox"
 )
 
 // Sandbox images. Every new sandbox starts from an image built on the
@@ -186,7 +187,7 @@ var engineAnswers = func(engine string) bool {
 // buildImage builds the base image, then file on it if there is one,
 // loads the result into microsandbox unless it's there, and records it.
 func buildImage(engine, file, ctxDir string) string {
-	setRuntimePaths()
+	sandbox.FindRuntime()
 	t := time.Now()
 	baseDir := baseContext()
 	defer os.RemoveAll(baseDir)

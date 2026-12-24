@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/stevenpelley/msb-jig/sandbox"
 )
 
 // --- setup ---
@@ -23,7 +25,7 @@ import (
 // extensions directory) and builds the base image (image.go), or pulls
 // plain Ubuntu without Docker or Podman.
 func setup() {
-	setRuntimePaths()
+	sandbox.FindRuntime()
 	ok := true
 	need := func(bin, why, fix string) bool {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -232,7 +234,7 @@ func uninstall(args []string) {
 	if len(args) > 0 && !yes {
 		usage()
 	}
-	setRuntimePaths()
+	sandbox.FindRuntime()
 	root := stateRoot()
 	names := sandboxNames(root)
 	self, brew := selfPath()
