@@ -230,19 +230,20 @@ A guest that skips the helper then reaches nothing. What it buys:
   and the debug-log follower in `jig/denials.go`.
 
 **Checked on the user's Mac, 2026-12-24** (Go SDK v0.8.5, `go run
-./checks/socket-only`, a `python:3.13-alpine` sandbox): it works. That was with
-a stand-in broker and the first helper. The check now uses the real ones; that
-version has run only on its Docker control.
+./checks/socket-only`, a `python:3.13-alpine` sandbox): it works, first with a
+stand-in broker and the first helper, then with the real ones. The numbers are
+the second run's.
 
 | Check | Result |
 |---|---|
 | HTTPS to an allowed host, over vsock with everything denied | 200 |
-| A host that isn't listed | Refused by the broker |
+| A host that isn't listed | No such name; without DNS, refused by the broker |
+| Ports 53, 80 and 443 in the sandbox | Free |
 | TCP to outside addresses; to the Mac's loopback by the gateway and the host alias | Connection refused; the Mac's listener saw nothing |
 | DNS to a public resolver and to microsandbox's own | No answers |
-| 1 GB down, 200 MB up | 166 and 186 MB/s. Without the helper's relay, 163 MB/s down: vsock is the limit, not Python |
-| 2,000 connections, one and 100 at a time | 980 and 1,167 a second, none failed |
-| A stream of 100 ms ticks; one after 45 s of silence | No gap over 104 ms |
+| 1 GB down, 200 MB up | 166 and 191 MB/s. Without the helper's relay, 161 MB/s down: vsock is the limit, not Python |
+| 2,000 connections, one and 100 at a time | 558 and 471 a second, none failed. The first run had 980 and 1,167, with a helper that had no DNS or namespace; which of the two costs it, or whether the Mac was busier, wasn't looked into |
+| A stream of 100 ms ticks; one after 45 s of silence | No gap over 107 ms |
 | `/etc/resolv.conf` | Ours stayed for the run. **A restart puts microsandbox's back,** so the helper must run at every start |
 | `msb ssh serve --stdio` | Answers |
 
@@ -287,8 +288,8 @@ Each step is a pull request that leaves microsandbox sandboxes working.
    helper: a spliced host, GitHub reads, a refused merge, and a host allowed
    while it ran. Not yet run on the Mac.
 4. **The helper and DNS answers,** then the real broker in place of the
-   stand-in in the gVisor spike, as `checks/gvisor/run.sh`. Built 2026-12-24. The
-   helper hasn't run on microsandbox yet: `checks/socket-only`, on the Mac.
+   stand-in in the gVisor spike, as `checks/gvisor/run.sh`. Built 2026-12-24, and
+   checked on microsandbox with `checks/socket-only`, on the Mac, the same day.
 5. **microsandbox moves to the socket,** as a third way to create a sandbox at
    first. Once it has held up in daily use, it becomes the default and the proxy
    hook is removed. Existing sandboxes keep what they were created with.
