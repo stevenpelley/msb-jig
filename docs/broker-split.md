@@ -1,8 +1,7 @@
 # A standalone broker that decides egress
 
 *Design, 2026-12-24, read from the code at `5546e8d`. Built so far: steps 1
-and 2 (`egress/`, and the proxy front end using it), step 2 not yet run on the
-Mac. The sandbox-side helper was tested in
+and 2 (`egress/`, and the proxy front end using it). The sandbox-side helper was tested in
 gVisor the same day (runsc 20261224.0; `spikes/gvisor/transparent-run.sh`).*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
@@ -253,9 +252,12 @@ Each step is a pull request that leaves microsandbox sandboxes working.
 1. **`egress/`:** the policy and the guarded dialer, with table tests for names
    and every refused range. Built 2026-12-24.
 2. **The front end uses it.** Both CONNECT forms; microsandbox gets the double
-   check. Built 2026-12-24. Needs a run on the Mac with every provider, since it
-   changes how each spliced connection is dialed. The password stays required
-   until step 3 adds the Unix socket.
+   check. Built 2026-12-24, and checked on the Mac the same day (msb 0.8.7, SDK
+   v0.8.5) with GitHub, GitLab, AWS and Claude: reads, a branch pushed and
+   deleted, refused writes, a long model response, apt, npm, PyPI and Docker.
+   A host taken off the list was refused by the broker after a restart, while
+   microsandbox still allowed it. The password stays required until step 3 adds
+   the Unix socket.
 3. **`<cli> broker <name>`:** the config split, the Unix socket, the broker's
    own denials, rereading the allowlist. Tested with `curl --proxy` and no
    sandbox.
