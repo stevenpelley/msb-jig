@@ -1,8 +1,8 @@
 # A standalone broker that decides egress
 
-*Design, 2026-12-24, not built. Read from the code at `5546e8d`. The
-sandbox-side helper was tested in gVisor the same day (runsc 20261224.0;
-`spikes/gvisor/transparent-run.sh`); the rest is untested.*
+*Design, 2026-12-24, read from the code at `5546e8d`. Built so far: step 1
+(`egress/`), which nothing uses yet. The sandbox-side helper was tested in
+gVisor the same day (runsc 20261224.0; `spikes/gvisor/transparent-run.sh`).*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
 gets a Unix socket, checks each connection's name against the allowlist,
@@ -80,8 +80,10 @@ attempt just before it connects, so there's no gap between check and use.
 
 It permits global unicast addresses only. It refuses loopback, private,
 link-local (including `169.254.169.254`), carrier-grade NAT, multicast,
-unspecified and reserved ranges, IPv4-mapped forms of all of these, and the
-NAT64 and 6to4 ranges that can embed them.
+unspecified, documentation and reserved ranges, IPv4-mapped forms of all of
+these, and 6to4 and Teredo, which can embed them. A NAT64 address
+(`64:ff9b::/96`) is judged by the IPv4 address in it, since on an IPv6-only
+network every IPv4 host resolves to one.
 
 - **Spliced connections only.** Providers use their own HTTP client: their
   hosts come from the user's configuration, and a self-hosted GitLab may well
@@ -111,7 +113,8 @@ type Policy struct {
 
 type Action int // Deny (the zero value), Terminate, Splice
 
-func (p Policy) Decide(name string, port int) (Action, string) // and why
+// Decision is an Action, the normalized name to dial, and the reason.
+func (p Policy) Decide(name string, port int) Decision
 
 // Dialer resolves and dials names, refusing addresses that aren't public.
 type Dialer struct{ /* resolver and guard, replaceable in tests */ }
@@ -205,10 +208,11 @@ A guest that skips the helper then reaches nothing. What it buys:
 - **Code goes away:** `EgressRules`, the proxy hook with its port and password,
   and the debug-log follower in `jig/denials.go`.
 
-*Unverified, to check on the Mac:* that vsock still works under a deny-all
-policy; that the guest keeps our `/etc/resolv.conf`; vsock's throughput with
-many connections, model streams and large downloads; and that the editor's SSH
-is unaffected.
+*Unverified, to check on the Mac:* `go run ./checks/socket-only` covers vsock
+under a deny-all policy; whether the guest keeps our `/etc/resolv.conf`; every
+other way out; throughput, many connections and quiet streams; and that msb's
+SSH server answers. It doesn't log in over SSH or open an editor. Its control,
+`-engine docker` (a container with `--network none`), passes.
 
 ## Limits
 
@@ -229,7 +233,7 @@ is unaffected.
 Each step is a pull request that leaves microsandbox sandboxes working.
 
 1. **`egress/`:** the policy and the guarded dialer, with table tests for names
-   and every refused range. Nothing uses it yet.
+   and every refused range. Built 2026-12-24; nothing uses it yet.
 2. **The front end uses it.** Both CONNECT forms; microsandbox gets the double
    check. Needs a run on the Mac with every provider, since it changes how each
    spliced connection is dialed.
@@ -251,8 +255,9 @@ ARP watcher, mounts, SSH for the editor, and least privileges.
   `<cli> broker`. All engines move to the broker as their only way out;
   microsandbox's own allowlist stays only until step 5.
 - **Open: what the helper is written in.** Python, like the spike's, is
-  simplest to ship. A Go binary is faster but has to be built for the guest.
-  Measure Python's throughput in step 4 before choosing.
+  simplest to ship; a Go binary has to be built for the guest. Speed probably
+  doesn't decide it: over a mounted socket, in Docker, Python relayed about
+  2 GB/s, and 2,000 connections at 1,300–1,500 a second. vsock isn't measured.
 
 ## Sources
 
