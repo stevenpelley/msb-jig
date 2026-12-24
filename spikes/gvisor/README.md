@@ -15,6 +15,7 @@ machine's Docker config isn't changed. Downloads go to `$SPIKE_CACHE`
 ./sb.sh runsc legacy tmpfs && ./in.sh /tests.sh       # gVisor: the restart check fails
 ./sb.sh runsc legacy tmpfs && ./in.sh bash /spike/fixtest.sh   # with the ARP watcher
 ./nonet-run.sh                                        # no network, broker on a socket
+./transparent-run.sh                                  # the same, for clients with no proxy settings
 docker exec gvhost sh /spike/outside.sh               # Docker outside: the DNS failure
 ./teardown.sh
 ```
@@ -33,5 +34,6 @@ are meant to fail.
 | `repro-netns.sh`, `repro-docker.sh` | The ARP bug, without and with Docker |
 | `gvisor-arp-issue.md` | **Draft** report of it for gVisor, not filed |
 | `broker.py`, `relay.py`, `nonet.sh`, `nonet-run.sh` | The stand-in broker and the sandbox with no network |
+| `snibroker.py`, `shim.py`, `transparent.sh`, `transparent-run.sh` | The same with no proxy variables: a helper in the sandbox answers DNS and relays to the socket (`docs/broker-split.md`) |
 | `load.sh`, `churn.py`, `perf.sh` | Connection churn, `pgbench`, files and processes |
 | `store.sh`, `tc.py` | Which storage Docker is using; Testcontainers |

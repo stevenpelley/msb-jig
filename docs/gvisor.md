@@ -83,7 +83,10 @@ announces it with three gratuitous ARP requests. gVisor drops any ARP
 request that isn't for one of its own addresses, so peers go on sending to
 the old MAC until their cache entry expires. It affects containers calling
 each other and the driver calling a published port, so it hits the everyday
-"rebuild the API, then curl it" loop.
+"rebuild the API, then curl it" loop. A new container that takes a removed
+one's IP has the same problem: starting six in a row on random published
+ports, as Testcontainers does, 3 or 4 of the 6 failed all four tries of up to
+3 s each (two runs). With the watcher, all answered on the first try.
 
 Shown without Docker, by `repro-netns.sh`: an interface is replaced by one
 with the same IP and a new MAC, then a peer connects.
@@ -125,20 +128,21 @@ no engine-specific network policy to compile. It's the idea in
 design's main worry: the engine here allows nothing by default, so a bug in
 our code can expose what the broker reaches, but not a direct route.
 
+**Clients don't need proxy settings** (`transparent-run.sh`). A helper in the
+sandbox (`shim.py`) resolves every name to one loopback address and relays
+ports 80 and 443 to the socket; the broker reads the name from the SNI or
+`Host`. The sandbox, nested containers, `docker pull` and image builds all
+got out with no proxy variables set, and the Compose checks passed. The design
+is in `broker-split.md`.
+
 What it costs:
-- **Only clients that use a proxy get out.** Tools that ignore
-  `HTTPS_PROXY`, SSH and raw TCP don't.
-- Nested containers need a relay in the sandbox (`relay.py`: TCP to the
-  socket) and their own proxy settings. In the spike they were set by hand;
-  Docker's client config (`proxies`) can set them (*unverified here*).
-- The relay listens on all the sandbox's addresses, so that containers reach
-  it. With no network, nothing outside can.
+- Only ports 80 and 443 get out, which is all the allowlist accepts anyway.
 - `--host-uds=open` lets the sandbox connect to any Unix socket mounted into
   it. Mount only the broker's.
 
 *Not tested:* runsc's experimental `--network-proxy-path`, which attaches the
-sandbox's network interface to an external Unix socket. With a network stack
-of ours on the other end, clients wouldn't need to know about a proxy.
+sandbox's network interface to an external Unix socket. The helper makes it
+unnecessary for HTTP and HTTPS.
 
 ## Limits
 
@@ -196,7 +200,6 @@ broker the agent's only way out.
 1. Review and file the ARP report.
 2. Run a real project's integration suite in the sandbox.
 3. Repeat the spike in a Lambda MicroVM.
-4. Try `--network-proxy-path`, if clients that ignore proxies matter.
 
 ## Sources
 
