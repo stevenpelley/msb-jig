@@ -2,10 +2,13 @@ package broker
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -14,21 +17,27 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stevenpelley/msb-jig/allowlist"
+	"github.com/stevenpelley/msb-jig/egress"
 )
 
 const testPassword = "proxy-password"
 
-// proxyEnv is a Proxy brokering github.com, whose splices all go to
-// upstream (a stand-in for the CONNECT target).
+// proxyEnv is a Proxy brokering github.com and allowing example.com:443
+// and deb.example:80, whose splices all go to upstream (a stand-in for
+// the hosts).
 type proxyEnv struct {
 	addr   string
 	ca     *CA
 	dials  atomic.Int32
+	dialed atomic.Value       // the last name:port dialed
 	seen   chan *http.Request // what the brokered provider got
 	splice net.Listener       // where spliced connections go
 	log    lockedBuffer       // the proxy's log, JSON lines
@@ -75,14 +84,23 @@ func newProxyEnv(t *testing.T, upstream net.Listener) *proxyEnv {
 		e.seen <- r
 		_, _ = io.WriteString(w, "brokered "+r.Proto)
 	})
-	p := NewProxy(&Server{Providers: map[string]http.Handler{"github.com": provider}}, ca, []string{"github.com"}, testPassword, slog.New(slog.NewJSONHandler(&e.log, nil)))
+	policy := egress.Policy{Brokered: []string{"github.com"}}
+	for _, a := range []string{"example.com", "deb.example:80", "*.wild.example"} {
+		en, err := allowlist.ParseEntry(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy.Allow = append(policy.Allow, en)
+	}
+	p := NewProxy(&Server{Providers: map[string]http.Handler{"github.com": provider}}, ca, policy, testPassword, slog.New(slog.NewJSONHandler(&e.log, nil)))
 	p.FirstWait = 200 * time.Millisecond
-	p.Dial = func(network, _ string) (net.Conn, error) {
+	p.Dial = func(_ context.Context, name string, port int) (net.Conn, error) {
 		e.dials.Add(1)
+		e.dialed.Store(net.JoinHostPort(name, strconv.Itoa(port)))
 		if e.splice == nil {
 			return nil, io.EOF
 		}
-		return net.Dial(network, e.splice.Addr().String())
+		return net.Dial("tcp", e.splice.Addr().String())
 	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -259,7 +277,8 @@ func TestProxySplicesServerFirst(t *testing.T) {
 		}
 	}()
 	e := newProxyEnv(t, l)
-	_, br := e.connect(t, "203.0.113.1:22")
+	// Only for a name: with an address there would be nothing to check.
+	_, br := e.connect(t, "example.com:443")
 	line, err := br.ReadString('\n')
 	if err != nil || line != "SSH-2.0-test\r\n" {
 		t.Errorf("server-first: %q %v", line, err)
@@ -348,14 +367,14 @@ func TestProxyLogsSpliceEnd(t *testing.T) {
 		}
 	}()
 	e := newProxyEnv(t, l)
-	c, br := e.connect(t, "203.0.113.1:9")
+	c, br := e.connect(t, "example.com:443")
 	_, _ = c.Write([]byte("\x00abc")) // neither TLS nor HTTP
 	if b, err := io.ReadAll(br); err != nil || string(b) != "xy" {
 		t.Fatalf("spliced: %q %v", b, err)
 	}
 	c.Close()
 	m := e.log.entry(t, "splice done")
-	if m["sent"] != 4.0 || m["received"] != 2.0 || m["kind"] != "other" || m["target"] != "203.0.113.1:9" {
+	if m["sent"] != 4.0 || m["received"] != 2.0 || m["kind"] != "other" || m["target"] != "example.com:443" {
 		t.Errorf("splice done: %v", m)
 	}
 	if _, ok := m["dial_s"].(float64); !ok {
@@ -363,5 +382,154 @@ func TestProxyLogsSpliceEnd(t *testing.T) {
 	}
 	if _, ok := m["open_s"].(float64); !ok {
 		t.Errorf("no open_s: %v", m)
+	}
+}
+
+// hello starts TLS with the server name sni over a tunnel to target, and
+// returns the certificate's first name, or an error.
+func (e *proxyEnv) hello(t *testing.T, target, sni string) (string, error) {
+	t.Helper()
+	c, br := e.connect(t, target)
+	tc := tls.Client(&prefixConn{Conn: c, r: br}, &tls.Config{InsecureSkipVerify: true, ServerName: sni})
+	_ = tc.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := tc.Handshake(); err != nil {
+		return "", err
+	}
+	return tc.ConnectionState().PeerCertificates[0].DNSNames[0], nil
+}
+
+func TestProxyDecidesByName(t *testing.T) {
+	up := httptest.NewTLSServer(http.NotFoundHandler())
+	defer up.Close()
+	upName := up.Certificate().DNSNames[0]
+	e := newProxyEnv(t, up.Listener)
+	for _, c := range []struct {
+		target, sni string
+		cert        string // whose certificate answers; "" if refused
+		dialed      string // what the broker dialed
+	}{
+		// An address, as microsandbox sends: only the SNI counts.
+		{"203.0.113.1:443", "example.com", upName, "example.com:443"},
+		{"[2001:db8::1]:443", "Example.COM", upName, "example.com:443"},
+		{"127.0.0.1:443", "a.wild.example", upName, "a.wild.example:443"},
+		{"203.0.113.1:443", "github.com", "github.com", ""},
+		{"203.0.113.1:443", "GitHub.com", "github.com", ""},
+		{"203.0.113.1:443", "other.example", "", ""},
+		{"203.0.113.1:443", "api.github.com", "", ""},
+		{"203.0.113.1:80", "example.com", "", ""},
+		{"203.0.113.1:8443", "example.com", "", ""},
+		{"203.0.113.1:8443", "github.com", "", ""},
+		// A name: the SNI must be the same.
+		{"example.com:443", "example.com", upName, "example.com:443"},
+		{"EXAMPLE.com.:443", "example.com", upName, "example.com:443"},
+		{"github.com:443", "github.com", "github.com", ""},
+		{"example.com:443", "a.wild.example", "", ""},
+		{"example.com:443", "github.com", "", ""},
+		{"github.com:443", "example.com", "", ""},
+	} {
+		e.dials.Store(0)
+		e.dialed.Store("")
+		got, err := e.hello(t, c.target, c.sni)
+		if (err == nil) != (c.cert != "") || got != c.cert {
+			t.Errorf("CONNECT %s, SNI %s: certificate %q, err %v; want %q", c.target, c.sni, got, err, c.cert)
+		}
+		want := int32(1)
+		if c.dialed == "" {
+			want = 0
+		}
+		if e.dials.Load() != want || e.dialed.Load() != c.dialed {
+			t.Errorf("CONNECT %s, SNI %s: %d dials, %q; want %q", c.target, c.sni, e.dials.Load(), e.dialed.Load(), c.dialed)
+		}
+	}
+}
+
+// A CONNECT to a name that isn't allowed is answered with the reason.
+func TestProxyRefusesConnectByName(t *testing.T) {
+	e := newProxyEnv(t, nil)
+	for target, want := range map[string]struct {
+		code int
+		body string
+	}{
+		"other.example:443": {403, "other.example:443 is not on the allowlist"},
+		"example.com:80":    {403, "example.com:80 is not on the allowlist"},
+		"github.com:22":     {403, "brokered"},
+		"0x7f.1:443":        {403, "not a hostname"},
+		"2130706433:443":    {403, "not a hostname"},
+		"example.com:0":     {400, ""},
+		"example.com:99999": {400, ""},
+		"example.com":       {400, ""},
+	} {
+		c, err := net.Dial("tcp", e.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		auth := base64.StdEncoding.EncodeToString([]byte(ProxyUser + ":" + testPassword))
+		_, _ = io.WriteString(c, "CONNECT "+target+" HTTP/1.1\r\nHost: x\r\nProxy-Authorization: Basic "+auth+"\r\n\r\n")
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Errorf("%s: %v", target, err)
+			c.Close()
+			continue
+		}
+		b, _ := io.ReadAll(resp.Body)
+		c.Close()
+		if resp.StatusCode != want.code || !strings.Contains(string(b), want.body) {
+			t.Errorf("%s: %d %q, want %d %q", target, resp.StatusCode, b, want.code, want.body)
+		}
+	}
+	if e.dials.Load() != 0 {
+		t.Error("a refused CONNECT was dialed")
+	}
+}
+
+func TestProxyPlainHTTPByName(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "up") }))
+	defer up.Close()
+	e := newProxyEnv(t, up.Listener)
+	for _, c := range []struct {
+		target, host string
+		code         int
+	}{
+		{"deb.example:80", "deb.example", 200},
+		{"deb.example:80", "other.example", 403},
+		{"deb.example:80", "github.com", 403},
+		{"203.0.113.1:80", "other.example", 403},
+		{"203.0.113.1:80", "example.com", 403}, // allowed on 443 only
+		{"203.0.113.1:80", "203.0.113.1", 403},
+		{"203.0.113.1:443", "github.com", 403}, // plain HTTP on 443
+	} {
+		e.dials.Store(0)
+		conn, br := e.connect(t, c.target)
+		_, _ = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: "+c.host+"\r\nConnection: close\r\n\r\n")
+		resp, err := http.ReadResponse(br, nil)
+		if err != nil {
+			t.Errorf("%s, Host %s: %v", c.target, c.host, err)
+			continue
+		}
+		if resp.StatusCode != c.code || (e.dials.Load() == 1) != (c.code == 200) {
+			t.Errorf("%s, Host %s: %d, %d dials; want %d", c.target, c.host, resp.StatusCode, e.dials.Load(), c.code)
+		}
+	}
+}
+
+// What is neither TLS nor HTTP has no name of its own.
+func TestProxyRefusesNamelessProtocols(t *testing.T) {
+	e := newProxyEnv(t, nil)
+	for _, c := range []struct{ target, send string }{
+		{"203.0.113.1:443", "\x00abc"},
+		{"203.0.113.1:22", ""}, // server-first
+		{"github.com:443", "\x00abc"},
+		{"github.com:443", ""},
+	} {
+		conn, br := e.connect(t, c.target)
+		_, _ = io.WriteString(conn, c.send)
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if b, err := io.ReadAll(br); len(b) != 0 || errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("%s %q: got %q, %v; want it closed", c.target, c.send, b, err)
+		}
+	}
+	if e.dials.Load() != 0 {
+		t.Error("a connection with no name was dialed")
 	}
 }

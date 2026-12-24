@@ -1,7 +1,8 @@
 # A standalone broker that decides egress
 
-*Design, 2026-12-24, read from the code at `5546e8d`. Built so far: step 1
-(`egress/`), which nothing uses yet. The sandbox-side helper was tested in
+*Design, 2026-12-24, read from the code at `5546e8d`. Built so far: steps 1
+and 2 (`egress/`, and the proxy front end using it), step 2 not yet run on the
+Mac. The sandbox-side helper was tested in
 gVisor the same day (runsc 20261224.0; `spikes/gvisor/transparent-run.sh`).*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
@@ -230,6 +231,9 @@ upgrade.
 
 ## Limits
 
+- **Names with an underscore are refused.** `ValidHostname` takes letters,
+  digits and hyphens. microsandbox may let such a name through a wildcard
+  entry (*unverified*); the broker now doesn't. Its log says "not a hostname".
 - **Only names are checked, inside TLS nothing is.** A client can send an
   allowed SNI and another `Host` to a CDN that serves both. True today too.
 - **No UDP,** so no QUIC. Clients fall back to TCP.
@@ -247,10 +251,11 @@ upgrade.
 Each step is a pull request that leaves microsandbox sandboxes working.
 
 1. **`egress/`:** the policy and the guarded dialer, with table tests for names
-   and every refused range. Built 2026-12-24; nothing uses it yet.
+   and every refused range. Built 2026-12-24.
 2. **The front end uses it.** Both CONNECT forms; microsandbox gets the double
-   check. Needs a run on the Mac with every provider, since it changes how each
-   spliced connection is dialed.
+   check. Built 2026-12-24. Needs a run on the Mac with every provider, since it
+   changes how each spliced connection is dialed. The password stays required
+   until step 3 adds the Unix socket.
 3. **`<cli> broker <name>`:** the config split, the Unix socket, the broker's
    own denials, rereading the allowlist. Tested with `curl --proxy` and no
    sandbox.
