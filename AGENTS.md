@@ -190,7 +190,7 @@ The agent runs on the Mac itself and asks before running commands.
 | `oauth/` | The harness as an OAuth client of a hosted MCP server (2026-11-24): discovery (RFC 9728, RFC 8414), registration of a public client (RFC 7591), sign-in with PKCE and a loopback redirect, and `Source`, the broker's refreshing access token; `jig.OAuthMCP` (`jig/login_oauth.go`) is its login, `jig/mcplist.go` lists a server's tools at login |
 | `editor/` | The editor on the Mac (`Editor`: find, configure, install, open) and how it reaches a sandbox: per-sandbox SSH keys and config; `VSCode`, with the harness's VS Code settings; `Kiro` (Kiro IDE 1.5's Remote SSH, 2026-11-25) |
 | `guest/` | What goes into the VM: `provision/` (`provision.sh`, one script for the image and the microsandbox guest, sources `lib.sh` and `components/NN-<name>.sh` in order; the `apply` component writes `guest.Config`, `ca` trusts the extra CAs), `config.go` (`guest.Config`: the environment, git settings, files and packages the supervisor builds per sandbox), `instructions/` (the agent's instructions, a section per provider), `install-keys.sh`, the image's `Dockerfile`, `mcpcli/` (the agent's MCP client, copied from the `sbx-mcp-client` skill). `helper.py` (2026-12-24): DNS, HTTP and HTTPS for a sandbox with no network, through the broker's socket (`docs/broker-split.md`); the supervisor runs it in socket mode (`jig/helper.go`) |
-| `checks/` | `bridges.sh` (run in the editor's terminal), `vscode-e2e/` (VS Code over Remote-SSH, unattended, running `bridges.sh` through a probe extension), `step1-docker.sh` (step 1 against a container, with `ssh-setup/` writing the keys and config), `socket-only/` (run on the Mac: a sandbox that denies all egress and has only the broker's socket; `-engine docker` is its control), `gvisor/run.sh` (Linux, arm64: a gVisor sandbox with Docker inside and only the real broker's socket; uses `spikes/gvisor/`; `runc` as its argument is the control) |
+| `checks/` | `mac-check.sh` (2026-12-25; run on the Mac, `TRACK=<the track's main package>`): builds the track's command from this checkout in a temporary folder and checks a new sandbox end to end, in proxy or socket mode: each logged-in provider's reads and refused writes, a branch pushed and deleted (`GITHUB_REPO`, `GITLAB_REPO`), apt, npm, PyPI, Docker, what the broker refuses, a restart, and `socket-only/`. The others: `bridges.sh` (run in the editor's terminal), `vscode-e2e/` (VS Code over Remote-SSH, unattended, running `bridges.sh` through a probe extension), `step1-docker.sh` (step 1 against a container, with `ssh-setup/` writing the keys and config), `socket-only/` (run on the Mac: a sandbox that denies all egress and has only the broker's socket; `-engine docker` is its control), `gvisor/run.sh` (Linux, arm64: a gVisor sandbox with Docker inside and only the real broker's socket; uses `spikes/gvisor/`; `runc` as its argument is the control) |
 | `spikes/gvisor/` | The scripts behind `docs/gvisor.md`, to repeat its checks (`README.md`), and `gvisor-arp-issue.md`, a draft bug report for gVisor, not filed |
 
 ## Working rules
@@ -198,7 +198,8 @@ The agent runs on the Mac itself and asks before running commands.
 - Verify: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`
   (`go vet` doesn't check formatting; `gofmt -l` lists unformatted
   files without failing, hence the `test -z`), and `checks/step1-docker.sh`
-  (needs Docker; builds `msb-jig-sandbox:dev`).
+  (needs Docker; builds `msb-jig-sandbox:dev`). On the Mac, with a
+  track: `checks/mac-check.sh`.
 - A check reads a request the way the provider will, or the request means
   one thing to the broker and another upstream. Read bodies with
   `ReadJSONBody` or `DecodeJSON` (`broker/request.go`), never plain

@@ -568,6 +568,8 @@ What a track can't change without a library change:
 6. The agent and editor, if not Claude Code and VS Code.
 7. Components for tools that need installing.
 8. `<cli> create` a sandbox; `<cli> denied` for what's missing.
+   On the Mac, `TRACK=<repo>/cmd/<name> bash checks/mac-check.sh`, from a
+   clone of this repository, checks one end to end.
 
 ## Sources
 
