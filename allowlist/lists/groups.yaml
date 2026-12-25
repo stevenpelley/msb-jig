@@ -19,11 +19,21 @@ groups:
     hosts:
       - claude.ai                # sign-in; install.sh until 2026-12-20 (70-claude.sh now downloads from downloads.claude.ai)
       - console.anthropic.com    # sign-in (unverified)
+      - code.claude.com          # Claude Code's docs
   go:
     description: Go hosts sbx's list lacks
     hosts:
       - go.dev
       - storage.googleapis.com   # some module zips (unverified)
+  os-packages:
+    description: OS package mirrors sbx's list lacks, as container images use them (checked 2026-12-25)
+    hosts:
+      - cdn.alpinelinux.org      # apk's default in newer Alpine images (3.25's), in place of dl-cdn
+      - deb.debian.org:80        # Debian images' apt sources are plain HTTP
+  container-registries:
+    description: Registry hosts sbx's list lacks
+    hosts:
+      - "*.quay.io"              # quay.io redirects blobs to its CDN (cdn01.quay.io, seen 2026-12-25)
   terraform:
     description: Terraform's registry
     hosts:

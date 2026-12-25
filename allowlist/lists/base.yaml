@@ -12,6 +12,8 @@ groups:
   - sbx-cert-validation
   - claude-code
   - go
+  - os-packages
+  - container-registries
   - terraform
   - docs
   - github-downloads
