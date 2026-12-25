@@ -2,8 +2,8 @@
 
 *Design, 2026-12-24, read from the code at `5546e8d`. Built so far: steps 1
 to 4 (`egress/`, the proxy front end using it, `<cli> broker`, and the
-sandbox's helper), and step 5 as an option (`JIG_BROKER_MODE=socket`), not yet
-run on microsandbox.*
+sandbox's helper), and step 5 as an option (`JIG_BROKER_MODE=socket`), checked
+on the user's Mac.*
 
 **The broker becomes the one place that decides where a sandbox can go.** It
 gets a Unix socket, checks each connection's name against the allowlist,
@@ -247,7 +247,15 @@ provisioning, over a stand-in for microsandbox (a privileged container with no
 network and a mounted socket in place of vsock): PyPI, npm, apt, GitHub reads, a
 refused merge, a host allowed and removed while it ran (the broker followed;
 the host itself wasn't reachable from there), a container's HTTPS, the
-helper killed, and a restart. *Not checked:* any of that on microsandbox.
+helper killed, and a restart.
+
+Then on the user's Mac the same day (msb 0.8.7, SDK v0.8.5), with a real
+sandbox and the user's providers: 62 checks, all passed. They cover GitHub,
+GitLab, AWS and Claude (a long response included), a branch pushed and deleted,
+refused writes, apt, npm, PyPI, Docker pulls and an image build, a host taken off
+the allowlist and put back while the sandbox ran, the helper stopped and
+killed, a container on port 80, and a restart. Create took 9 seconds with the
+image cached. *Not checked:* an editor over SSH, and days of use.
 
 **Checked on the user's Mac, 2026-12-24** (Go SDK v0.8.5, `go run
 ./checks/socket-only`, a `python:3.13-alpine` sandbox): it works, first with a
@@ -311,7 +319,7 @@ Each step is a pull request that leaves microsandbox sandboxes working.
    stand-in in the gVisor spike, as `checks/gvisor/run.sh`. Built 2026-12-24, and
    checked on microsandbox with `checks/socket-only`, on the Mac, the same day.
 5. **microsandbox moves to the socket,** as a third way to create a sandbox at
-   first: built 2026-12-24 (`JIG_BROKER_MODE=socket`), not yet run on the Mac. Once it has held up in daily use, it becomes the default and the proxy
+   first: built 2026-12-24 (`JIG_BROKER_MODE=socket`), and checked on the Mac. Once it has held up in daily use, it becomes the default and the proxy
    hook is removed. Existing sandboxes keep what they were created with.
 
 A gVisor `sandbox.Backend` comes after, with its own design: the image, the
