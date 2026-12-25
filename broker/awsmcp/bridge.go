@@ -104,7 +104,11 @@ func (a *Bridge) child(ctx context.Context, wait time.Duration) (*awsChild, erro
 		c, err, ready := a.cur, a.lastErr, a.ready
 		a.mu.Unlock()
 		if c != nil {
-			return c, nil
+			select {
+			case <-c.done: // it died, and runChild is about to replace it
+			default:
+				return c, nil
+			}
 		}
 		if ready == nil {
 			return nil, errors.New("not started")
