@@ -24,6 +24,9 @@ type ProviderCLI struct {
 	// then what it does, the next lines indented by 24 spaces. Empty: "login
 	// <name>".
 	Usage string
+	// Optional, if set, says what happens without this login, when that's
+	// fine: it's shown while not logged in, and login all defaults to skip.
+	Optional string
 	// Status says how it's logged in, or "" if it isn't.
 	Status func(s Settings) string
 	// Forgotten is what logout says, before the settings and the Keychain
@@ -141,8 +144,9 @@ func login(args []string) {
 
 // loginAll asks about each provider in turn and logs in to those you
 // choose, with each login's defaults. A provider that isn't logged in
-// defaults to yes; one that is shows its status, marked, and defaults to
-// skip. A failed login (fail) is reported and the next provider asked
+// defaults to yes, or to skip if its login is optional
+// (ProviderCLI.Optional); one that is shows its status, marked, and
+// defaults to skip. A failed login (fail) is reported and the next provider asked
 // about. It prints what it did and reports whether every login it ran
 // worked.
 func loginAll(ps []ProviderCLI, ask func(string) string) bool {
@@ -156,6 +160,9 @@ func loginAll(ps []ProviderCLI, ask func(string) string) bool {
 		if st != "" {
 			fmt.Printf("\n✓ %s: logged in: %s\n", p.Name, st)
 			yes = strings.EqualFold(ask("  log in to "+p.Name+" again? [y/N] "), "y")
+		} else if p.Optional != "" {
+			fmt.Printf("\n○ %s: not logged in, which is fine: %s\n", p.Name, p.Optional)
+			yes = strings.EqualFold(ask("  log in to "+p.Name+" anyway? [y/N] "), "y")
 		} else {
 			fmt.Printf("\n○ %s: not logged in\n", p.Name)
 			a := ask("  log in to " + p.Name + "? [Y/n] ")
@@ -207,6 +214,9 @@ func loginStatus() {
 		st := p.Status(s)
 		if st == "" {
 			st = "not logged in (" + cli() + " login " + p.Name + ")"
+			if p.Optional != "" {
+				st += ": " + p.Optional
+			}
 		}
 		fmt.Printf("%-7s %s\n", p.Name, st)
 	}
