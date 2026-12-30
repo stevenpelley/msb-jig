@@ -16,11 +16,12 @@ func keychainClaude() string { return KeychainItem("claude") }
 var Claude = ProviderCLI{
 	Name:  "claude",
 	Usage: "login claude            store a token from claude setup-token\n", Keychain: "claude", Login: loginClaude,
+	Optional: "the agent signs in inside the sandbox (/login; Remote Control works)",
 	Status: func(Settings) string {
 		if KeychainHas(keychainClaude()) {
 			return "token in " + keychainName() + " (" + keychainClaude() + "); a sandbox made with agent_login: sandbox in jig.yaml signs in inside instead (/login; Remote Control needs it)"
 		}
-		return "not logged in (" + cli() + " login claude): the agent signs in inside the sandbox (/login; Remote Control works)"
+		return ""
 	},
 	Forgotten: func(Settings) string {
 		return "token removed from " + keychainName() + "; revoke it at claude.ai, Settings, Claude Code, if you're done with it"

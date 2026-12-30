@@ -183,6 +183,22 @@ func TestLoginAll(t *testing.T) {
 		t.Error("failPanics left on")
 	}
 
+	// An optional login not made: skipped by default, made if asked for.
+	opt := p("o", false, func() {})
+	opt.Optional = "the agent signs in itself"
+	ran = nil
+	for _, a := range []string{"", "y"} {
+		loginAll([]ProviderCLI{opt}, func(q string) string {
+			if !strings.Contains(q, "anyway? [y/N]") {
+				t.Errorf("prompt %q", q)
+			}
+			return a
+		})
+		if want := a == "y"; slices.Contains(ran, "o") != want {
+			t.Errorf("answer %q: ran %v", a, ran)
+		}
+	}
+
 	ran = nil
 	if !loginAll(ps[1:2], func(string) string { return "" }) || !slices.Equal(ran, []string{"b"}) {
 		t.Errorf("ran %v", ran)
