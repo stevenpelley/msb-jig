@@ -75,7 +75,7 @@ settings (`docs/tracks.md`).
 ## Using it
 
 Requirements: macOS, Go 1.26, [microsandbox](https://github.com/superradcompany/microsandbox)
-(`msb` 0.8.5, the Go SDK's version: an SDK refuses a runtime it wasn't tested with), and
+(`msb` 0.8.7, the Go SDK's version: an SDK can refuse a runtime it wasn't tested with), and
 Docker or Podman: every new sandbox starts from an image built on the Mac,
 from the engine's cache when nothing changed (`JIG_PLAIN_IMAGE=1 <cli>
 create` instead installs everything in the guest, which takes minutes). Optional: `glab`,
@@ -121,7 +121,9 @@ Keychain, also the tokens you paste at `login`: unencrypted files in
 `_tokens`, readable by your user only, as `gh` and `glab` keep theirs on a
 machine without a keyring. Don't mount that folder, or your home folder,
 into a sandbox. Linux is new (2026-12-30): no real sandbox has been run
-there yet.
+there yet. An x86-64 CPU without AVX2 and BMI can't boot microsandbox's
+guest kernel, and `create` times out after 180 seconds
+(`docs/microsandbox.md`, "Older x86-64 CPUs").
 
 ## Documentation
 

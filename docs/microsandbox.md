@@ -17,6 +17,21 @@ mounts before: microsandbox#2125, "read hidden xattrs as absent so execve
 works on mounts"). No API change we use; untested on the Mac until
 `checks/mac-check.sh` runs with it.
 
+Update (2026-12-30): the Go SDK is at v0.8.7, for msb 0.8.7 (Homebrew's
+version). No API change we use; untested with a real sandbox until
+`checks/mac-check.sh` runs with it.
+
+**Older x86-64 CPUs** (2026-12-30, Linux): from 0.7.15 the guest kernel
+in `libkrunfw-linux-x86_64.so` is compiled for x86-64-v3, so a CPU without
+AVX2 and BMI never boots it (microsandbox#2127, open; seen on a Celeron
+N5095A with msb 0.8.7). `msb doctor` passes, `kernel.log` stays empty, and
+`create` fails with "startup timed out after 180 seconds before agent
+readiness"; `msb run alpine -- echo hi` hangs too. Disassembled, the
+library is the same file in 0.8.5, 0.8.7 and 0.9.0-rc.2; 0.7.14's (kernel
+6.12.115) has almost none of those instructions. Pointing
+`MSB_LIBKRUNFW_PATH` at 0.7.14's, with `MSB_PATH` at the installed `msb`,
+worked for the issue's reporter with msb 0.7.16; *unverified* with 0.8.7.
+
 **Verdict:** it works as the VM layer, and replaced Lima plus
 `jig-net`'s netstack and filter on 2026-11-22. `<cli> up`,
 below, runs it end to end, and the broker fits behind it unchanged. The
