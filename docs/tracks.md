@@ -379,6 +379,9 @@ type Editor interface {
 `kiro`) opens it on the sandbox, and `open` does the same after
 starting it.
 
+The editor is optional on the machine: when `Find` fails, `setup` says
+so and goes on, and only `<cli> <Name>` needs it.
+
 The editor runs on the Mac as its own instance (settings and extensions
 under the state directory) and reaches the sandbox over SSH, with the
 SSH config and host names in `Profile`. `editor.VSCodeSettings` holds

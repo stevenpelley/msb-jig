@@ -93,7 +93,7 @@ same, and also runs the sandbox's broker:
   rm [-f] <name>          remove the sandbox and its disks; -f stops it first
 
 Setting up:
-  setup                   check what's needed, set up the editor profile, build the base image
+  setup                   check what's needed, set up the editor profile if the editor is installed, build the base image
   login                   show what the broker uses for each provider (`+cliProviderNames()+`)
   login all               ask about each provider in turn (yes for those not logged in) and
                           log in with the defaults; a failed login doesn't stop the rest

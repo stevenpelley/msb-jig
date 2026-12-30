@@ -20,10 +20,9 @@ import (
 
 // --- setup ---
 
-// setup checks the Mac for what the CLI needs, writes the harness's
-// VS Code profile (settings, and the Remote-SSH extension in its own
-// extensions directory) and builds the base image (image.go), or pulls
-// plain Ubuntu without Docker or Podman.
+// setup checks the Mac for what the CLI needs, sets up the editor's
+// profile if the editor is there (setupEditor) and builds the base image
+// (image.go), or pulls plain Ubuntu without Docker or Podman.
 func setup() {
 	sandbox.FindRuntime()
 	ok := true
@@ -44,13 +43,6 @@ func setup() {
 	} else {
 		ok = false
 	}
-	_, edErr := track.Editor.Find()
-	if edErr != nil {
-		fmt.Printf("  missing  %-6s %v\n", track.Editor.Name(), edErr)
-	} else {
-		fmt.Printf("  ok       %-6s the editor\n", track.Editor.Name())
-	}
-	ok = ok && edErr == nil
 	// The providers' tools (ProviderCLI.Tools), whatever the options.
 	seen := map[string]bool{}
 	for _, p := range allProviders() {
@@ -70,16 +62,8 @@ func setup() {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		fail("%v", err)
 	}
-	if err := track.Editor.Configure(root, editorProfile(root)); err != nil {
-		fail("%v", err)
-	}
-	if edErr == nil {
-		// The harness's instance has its own extensions (for VS Code,
-		// Remote-SSH only: the agent's go on the remote).
-		if err := track.Editor.Install(root); err != nil {
-			fmt.Printf("  installing %s's extensions failed: %v\n", track.Editor.Name(), err)
-			ok = false
-		}
+	if !setupEditor(root) {
+		ok = false
 	}
 	image, local := sandboxImage()
 	if e := imageEngine(""); ok && image == baseImage() && os.Getenv("JIG_IMAGE") == "" && e != "" {
@@ -101,6 +85,29 @@ func setup() {
 		fail("setup isn't complete: fix the missing pieces above and run it again")
 	}
 	fmt.Printf("set up in %s\nnext: %[2]s login all, then %[2]s create <name>\n", root, cli())
+}
+
+// setupEditor writes the harness's editor profile under root: its
+// settings and its own extensions (for VS Code, Remote-SSH only: the
+// agent's go on the remote). The editor is optional: only <cli> <editor>
+// uses it, so a headless machine sets up without one. It reports false
+// only when an editor that is there couldn't be set up.
+func setupEditor(root string) bool {
+	name := track.Editor.Name()
+	fmt.Printf("optional, for %s %s:\n", cli(), name)
+	if _, err := track.Editor.Find(); err != nil {
+		fmt.Printf("  missing  %-6s %v; to use it, install it and run %s setup again\n", name, err, cli())
+		return true
+	}
+	fmt.Printf("  ok       %-6s the editor\n", name)
+	if err := track.Editor.Configure(root, editorProfile(root)); err != nil {
+		fail("%v", err)
+	}
+	if err := track.Editor.Install(root); err != nil {
+		fmt.Printf("  installing %s's extensions failed: %v\n", name, err)
+		return false
+	}
+	return true
 }
 
 // --- login, logout ---
