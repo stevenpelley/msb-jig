@@ -158,11 +158,15 @@ var tokenRE = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{8,1000}$`)
 // The helpers below are for a track's own ProviderCLI: its Login asks
 // with Ask and ReadSecret, keeps a token with KeychainStore, and its
 // Broker reads it back with KeychainCommand (a token command, run by the
-// broker). Fail ends the command with a message.
+// broker). Fail ends the command with a message. Off macOS "the Keychain"
+// is a folder of files (tokenfile.go).
 
 // KeychainHas reports whether the Keychain has a generic password for
 // service.
 func KeychainHas(service string) bool {
+	if tokenFiles {
+		return tokenFileHas(service)
+	}
 	return exec.Command("security", "find-generic-password", "-s", service).Run() == nil
 }
 
@@ -171,6 +175,12 @@ func KeychainHas(service string) bool {
 func KeychainStore(service, account, secret string) {
 	if !tokenRE.MatchString(secret) {
 		fail("that doesn't look like a token")
+	}
+	if tokenFiles {
+		if err := tokenFileWrite(service, secret); err != nil {
+			fail("storing %s: %v", service, err)
+		}
+		return
 	}
 	// One item per service: the broker reads the first match.
 	KeychainDelete(service)
@@ -190,6 +200,9 @@ func KeychainItem(id string) string { return cli() + "-" + id }
 
 // KeychainCommand is the token command that prints service's password.
 func KeychainCommand(service string) string {
+	if tokenFiles {
+		return tokenFileCommand(service)
+	}
 	return "security find-generic-password -s " + service + " -w"
 }
 
@@ -202,7 +215,10 @@ var secretRE = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]+$`)
 // returns an error rather than failing, as the broker calls it.
 func keychainUpdate(service, secret string) error {
 	if len(secret) < 8 || len(secret) > 16384 || !secretRE.MatchString(secret) {
-		return fmt.Errorf("the token for %s has characters the Keychain helper doesn't take", service)
+		return fmt.Errorf("the token for %s is too short or long, or has characters %s doesn't take", service, keychainName())
+	}
+	if tokenFiles {
+		return tokenFileWrite(service, secret)
 	}
 	c := exec.Command("security", "-i")
 	c.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s %s -a %s -l %s -w %s\n", service, cli(), service, secret))
@@ -216,12 +232,21 @@ func keychainUpdate(service, secret string) error {
 
 // keychainRead is service's password.
 func keychainRead(service string) (string, error) {
+	if tokenFiles {
+		return tokenFileRead(service)
+	}
 	out, err := exec.Command("security", "find-generic-password", "-s", service, "-w").Output()
 	return strings.TrimSpace(string(out)), err
 }
 
 // KeychainDelete removes every generic password for service.
 func KeychainDelete(service string) {
+	if tokenFiles {
+		if err := tokenFileDelete(service); err != nil {
+			fail("deleting %s: %v", service, err)
+		}
+		return
+	}
 	for KeychainHas(service) {
 		if exec.Command("security", "delete-generic-password", "-s", service).Run() != nil {
 			fail("deleting %s from the Keychain", service)
@@ -245,8 +270,8 @@ func uninstall(args []string) {
 	root := stateRoot()
 	names := sandboxNames(root)
 	self, brew := selfPath()
-	fmt.Printf("This removes:\n  the sandboxes %s, with their disks and everything in them\n  %s\n  the Keychain items %s\n  their SSH keys from microsandbox\n",
-		strings.Join(names, " "), root, strings.Join(keychainItems(), " "))
+	fmt.Printf("This removes:\n  the sandboxes %s, with their disks and everything in them\n  %s\n  the tokens in %s: %s\n  their SSH keys from microsandbox\n",
+		strings.Join(names, " "), root, keychainName(), strings.Join(keychainItems(), " "))
 	if self != "" && !brew {
 		fmt.Printf("  %s\n", self)
 	}
@@ -273,7 +298,7 @@ func uninstall(args []string) {
 	if err := os.RemoveAll(root); err != nil {
 		fail("%v", err)
 	}
-	fmt.Println("removed", root, "and the Keychain items")
+	fmt.Println("removed", root, "and the stored tokens")
 	switch {
 	case brew:
 		fmt.Println("to finish: brew uninstall " + cli() + " (and microsandbox, if nothing else uses it)")

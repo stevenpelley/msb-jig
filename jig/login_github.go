@@ -89,7 +89,7 @@ func githubTokenCommand(g githubSettings) string {
 
 func githubTokenSource(g githubSettings) string {
 	if g.Token == "keychain" {
-		return "the Keychain (" + keychainGitHub() + ")"
+		return keychainName() + " (" + keychainGitHub() + ")"
 	}
 	return "your gh login"
 }

@@ -38,12 +38,12 @@ var Jira = ProviderCLI{
 		}
 		st := j.Site + " as " + j.Email + ", read-only through the broker"
 		if JiraTokenCommand() == "" {
-			st += "; no token in the Keychain (" + keychainJira() + "): run login jira again"
+			st += "; no token in " + keychainName() + " (" + keychainJira() + "): run login jira again"
 		}
 		return st
 	},
 	Forgotten: func(Settings) string {
-		return "token removed from the Keychain; revoke it at id.atlassian.com, Security, API tokens, if you're done with it"
+		return "token removed from " + keychainName() + "; revoke it at id.atlassian.com, Security, API tokens, if you're done with it"
 	},
 	Broker: jiraBroker,
 }
@@ -108,7 +108,7 @@ func loginJira(args []string) {
 	s := LoadSettings()
 	s.SetProvider("jira", jiraSettings{Site: site, CloudID: cloudID, Email: email})
 	SaveSettings(s)
-	fmt.Println("jira:", site, "as", email, "; token stored in the Keychain as", keychainJira())
+	fmt.Println("jira:", site, "as", email, "; token stored in", keychainName(), "as", keychainJira())
 }
 
 var jiraClient = &http.Client{Timeout: 30 * time.Second}

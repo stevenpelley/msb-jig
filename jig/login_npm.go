@@ -21,12 +21,12 @@ var NPM = ProviderCLI{
 	Keychain: "npm", Login: loginNPM,
 	Status: func(Settings) string {
 		if KeychainHas(keychainNPM()) {
-			return "token in the Keychain (" + keychainNPM() + "), read-only through the broker"
+			return "token in " + keychainName() + " (" + keychainNPM() + "), read-only through the broker"
 		}
 		return ""
 	},
 	Forgotten: func(Settings) string {
-		return "token removed from the Keychain; revoke it at npmjs.com, Access Tokens, if you're done with it"
+		return "token removed from " + keychainName() + "; revoke it at npmjs.com, Access Tokens, if you're done with it"
 	},
 	Broker: func(Settings) providers.Provider {
 		cmd := NPMTokenCommand()
@@ -58,5 +58,5 @@ func loginNPM(args []string) {
 		fail("that isn't an npm token (npm_…)")
 	}
 	KeychainStore(keychainNPM(), cli(), tok)
-	fmt.Println("npm: token stored in the Keychain as", keychainNPM())
+	fmt.Println("npm: token stored in", keychainName(), "as", keychainNPM())
 }
