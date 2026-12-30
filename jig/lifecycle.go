@@ -226,8 +226,12 @@ func startSupervisor(name, state string) {
 			fail("not ready after 20 minutes; see %s", logPath)
 		case <-tick.C:
 			if _, err := os.Stat(ready); err == nil {
-				fmt.Printf("%s is started (supervisor pid %d)\n  shell:   %[6]s ssh %[3]s\n  agent:   %[6]s %[4]s %[3]s\n  editor:  %[6]s %[5]s %[3]s\n  stop:    %[6]s stop %[3]s\n",
-					name, c.Process.Pid, name, agentCmd(), track.Editor.Name(), cli())
+				fmt.Printf("%s is started (supervisor pid %d)\n  shell:   %[4]s ssh %[1]s\n  agent:   %[4]s %[3]s %[1]s\n",
+					name, c.Process.Pid, agentCmd(), cli())
+				if _, err := track.Editor.Find(); err == nil { // optional (setupEditor)
+					fmt.Printf("  editor:  %s %s %s\n", cli(), track.Editor.Name(), name)
+				}
+				fmt.Printf("  stop:    %s stop %s\n", cli(), name)
 				return
 			}
 		}

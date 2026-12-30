@@ -75,17 +75,19 @@ settings (`docs/tracks.md`).
 ## Using it
 
 Requirements: macOS, Go 1.26, [microsandbox](https://github.com/superradcompany/microsandbox)
-(`msb` 0.8.5, the Go SDK's version: an SDK refuses a runtime it wasn't tested with), VS Code's `code` command, and
+(`msb` 0.8.5, the Go SDK's version: an SDK refuses a runtime it wasn't tested with), and
 Docker or Podman: every new sandbox starts from an image built on the Mac,
 from the engine's cache when nothing changed (`JIG_PLAIN_IMAGE=1 <cli>
 create` instead installs everything in the guest, which takes minutes). Optional: `glab`,
-`gh`, `claude`, the AWS CLI and `uv` for the providers you log in to.
+`gh`, `claude`, the AWS CLI and `uv` for the providers you log in to, and
+VS Code's `code` command for `<cli> vscode` (a headless machine doesn't
+need it; if you add it later, run `<cli> setup` again).
 
 Build your track's command (above); `<cli>` below is its name
 (`Track.Name`). Then:
 
 ```sh
-<cli> setup                 # check the Mac, the editor profile, the base image
+<cli> setup                 # check the Mac, the editor profile (if the editor is installed), the base image
 <cli> login all             # choose providers; tokens stay in your logins or the Keychain
 <cli> create <name>         # build its image, create the sandbox and start it
 <cli> vscode <name> [dir]   # VS Code on it (or claude <name>, ssh <name>), starting it if stopped
