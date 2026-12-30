@@ -18,12 +18,12 @@ var Claude = ProviderCLI{
 	Usage: "login claude            store a token from claude setup-token\n", Keychain: "claude", Login: loginClaude,
 	Status: func(Settings) string {
 		if KeychainHas(keychainClaude()) {
-			return "token in the Keychain (" + keychainClaude() + "); a sandbox made with agent_login: sandbox in jig.yaml signs in inside instead (/login; Remote Control needs it)"
+			return "token in " + keychainName() + " (" + keychainClaude() + "); a sandbox made with agent_login: sandbox in jig.yaml signs in inside instead (/login; Remote Control needs it)"
 		}
 		return "not logged in (" + cli() + " login claude): the agent signs in inside the sandbox (/login; Remote Control works)"
 	},
 	Forgotten: func(Settings) string {
-		return "token removed from the Keychain; revoke it at claude.ai, Settings, Claude Code, if you're done with it"
+		return "token removed from " + keychainName() + "; revoke it at claude.ai, Settings, Claude Code, if you're done with it"
 	},
 	Broker: claudeBroker,
 	Tools:  []Tool{{"claude", "claude setup-token makes the Claude token", "https://claude.com/claude-code"}},
@@ -48,11 +48,11 @@ func loginClaude(args []string) {
 	if len(args) != 0 {
 		usage()
 	}
-	fmt.Println("Run `claude setup-token` in another terminal on this Mac and sign in; it prints a token.")
+	fmt.Println("Run `claude setup-token` in another terminal on this machine and sign in; it prints a token.")
 	tok := ReadSecret("paste the token (input hidden): ")
 	if !strings.HasPrefix(tok, "sk-ant-") {
 		fail("that isn't a Claude token (sk-ant-…)")
 	}
 	KeychainStore(keychainClaude(), cli(), tok)
-	fmt.Println("claude: token stored in the Keychain as", keychainClaude())
+	fmt.Println("claude: token stored in", keychainName(), "as", keychainClaude())
 }

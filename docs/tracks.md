@@ -271,7 +271,8 @@ jig.ProviderCLI{
 - **Broker** turns the settings into the provider, or nil.
   `jig.ProviderSettings[T](s, name)` reads them back. The credential is
   a **token command** the broker runs (at most once a minute):
-  `jig.KeychainCommand(jig.KeychainItem("example"))`, or the user's own CLI (`glab auth token`,
+  `jig.KeychainCommand(jig.KeychainItem("example"))` (off macOS the
+  `Keychain` functions use files in `~/.<cli>/_tokens`, `jig/tokenfile.go`), or the user's own CLI (`glab auth token`,
   a password manager's, an SSO helper's). Allow an environment variable
   override (`JIG_<NAME>_TOKEN_COMMAND`) for the checks, as the library's
   do.

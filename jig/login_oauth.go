@@ -67,12 +67,12 @@ func (o OAuthMCP) CLI() ProviderCLI {
 			}
 			msg := fmt.Sprintf("signed in (client %s at %s, scopes %s); %d tools", st.ClientID, st.Issuer, strings.Join(st.Scopes, " "), len(o.Tools))
 			if !KeychainHas(o.keychain()) {
-				msg += "; no refresh token in the Keychain: run login " + o.ID + " again"
+				msg += "; no refresh token in " + keychainName() + ": run login " + o.ID + " again"
 			}
 			return msg
 		},
 		Forgotten: func(s Settings) string {
-			msg := "refresh token removed from the Keychain"
+			msg := "refresh token removed from " + keychainName()
 			if st := ProviderSettings[oauthSettings](s, o.ID); st != nil {
 				msg += "; the client " + st.ClientID + " stays registered at " + st.Issuer
 			}
@@ -181,7 +181,7 @@ func (o OAuthMCP) login(args []string) {
 	s.SetProvider(o.ID, oauthSettings{Issuer: md.Issuer, TokenEndpoint: md.TokenEndpoint, Resource: md.Resource,
 		ClientID: cl.ID, RedirectURI: cl.RedirectURI, Scopes: o.Scopes})
 	SaveSettings(s)
-	fmt.Printf("%s: signed in, scopes %q; the refresh token is in the Keychain as %s\n", o.ID, tok.Scope, o.keychain())
+	fmt.Printf("%s: signed in, scopes %q; the refresh token is in %s as %s\n", o.ID, tok.Scope, keychainName(), o.keychain())
 	o.showTools(ctx, tok.Access)
 }
 

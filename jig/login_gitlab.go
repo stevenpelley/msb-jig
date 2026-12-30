@@ -78,7 +78,7 @@ func gitlabTokenCommand(g gitlabSettings, host string) string {
 
 func tokenSource(g gitlabSettings) string {
 	if g.Token == "keychain" {
-		return "the Keychain (" + keychainGitLab() + ")"
+		return keychainName() + " (" + keychainGitLab() + ")"
 	}
 	return "your glab login"
 }

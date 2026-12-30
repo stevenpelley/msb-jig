@@ -88,7 +88,7 @@ Build your track's command (above); `<cli>` below is its name
 
 ```sh
 <cli> setup                 # check the Mac, the editor profile (if the editor is installed), the base image
-<cli> login all             # choose providers; tokens stay in your logins or the Keychain
+<cli> login all             # choose providers; tokens stay in your logins or the Keychain (Linux: ~/.<cli>/_tokens)
 <cli> create <name>         # build its image, create the sandbox and start it
 <cli> vscode <name> [dir]   # VS Code on it (or claude <name>, ssh <name>), starting it if stopped
 <cli> stop <name>
@@ -116,7 +116,12 @@ everything else, such as listing or inspecting sandboxes, use `msb`
 (`msb ls`, `msb inspect <name>`).
 
 State lives in `~/.<cli>`: settings, your allowlist layer
-(`allowlist.yaml`) and one directory per sandbox.
+(`allowlist.yaml`) and one directory per sandbox. On Linux, which has no
+Keychain, also the tokens you paste at `login`: unencrypted files in
+`_tokens`, readable by your user only, as `gh` and `glab` keep theirs on a
+machine without a keyring. Don't mount that folder, or your home folder,
+into a sandbox. Linux is new (2026-12-30): no real sandbox has been run
+there yet.
 
 ## Documentation
 

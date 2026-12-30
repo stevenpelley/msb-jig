@@ -136,8 +136,8 @@ Rarely:
                           TLS-inspecting proxy's root; none given: show them
   ssh-config <name>       write and print its OpenSSH Host block, for ssh or
                           another editor (`+ed+` writes it itself)
-  self uninstall [--yes]  remove `+c+`: every sandbox, its state, the Keychain
-                          items and this command
+  self uninstall [--yes]  remove `+c+`: every sandbox, its state, the stored
+                          tokens and this command
 
 Environment, read by create:
   JIG_BROKER_MODE=server|proxy|socket
