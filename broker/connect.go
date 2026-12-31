@@ -42,6 +42,7 @@ import (
 //     A connection that has neither is refused. The address is only logged:
 //     a client could send an allowed name to any address.
 //   - DNSTarget: DNS, answered here (dns.go).
+//   - Another sandbox's SSH server, or this one's (sandboxes.go).
 //   - A name, from a client that uses a proxy: that name. A TLS server name
 //     or Host must be the same; other protocols are copied if it's allowed.
 //
@@ -68,6 +69,9 @@ type Proxy struct {
 	// the name, or the CONNECT's address if there is none. port is 0 for a
 	// DNS query.
 	Denied func(host string, port int, reason string)
+	// Sandboxes, if set, is the way to the user's other sandboxes, and
+	// from them (sandboxes.go).
+	Sandboxes Sandboxes
 	// Dial opens a spliced connection to a name the policy allowed
 	// (egress.Dialer's; tests replace it).
 	Dial func(ctx context.Context, name string, port int) (net.Conn, error)
@@ -139,9 +143,17 @@ func (p *Proxy) handle(c net.Conn) {
 		p.serveDNS(c, br)
 		return
 	}
+	if target == SSHInTarget {
+		p.sshIn(c, br)
+		return
+	}
 	host, port, ok := splitTarget(target)
 	if !ok {
 		p.answer(c, "400 Bad Request", "", "proxy", "target", target)
+		return
+	}
+	if name, ok := sandboxName(host); ok {
+		p.sshOut(c, br, target, name, port)
 		return
 	}
 	policy := p.policy.Load() // one list for the whole decision
@@ -305,21 +317,7 @@ func (p *Proxy) splice(in net.Conn, target, kind, name string, port int) {
 		p.logf("dial failed", target, kind, name, "dial_s", seconds(dial), "err", err.Error())
 		return
 	}
-	defer up.Close()
-	var sent int64
-	done := make(chan struct{})
-	go func() {
-		sent, _ = io.Copy(up, in)
-		if cw, ok := up.(interface{ CloseWrite() error }); ok {
-			_ = cw.CloseWrite()
-		}
-		close(done)
-	}()
-	received, _ := io.Copy(in, up)
-	if cw, ok := in.(interface{ CloseWrite() error }); ok {
-		_ = cw.CloseWrite()
-	}
-	<-done
+	sent, received := relay(in, up)
 	p.logf("splice done", target, kind, name, "addr", up.RemoteAddr().String(), "dial_s", seconds(dial), "open_s", seconds(time.Since(start)),
 		"sent", sent, "received", received)
 }

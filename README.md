@@ -119,8 +119,8 @@ State lives in `~/.<cli>`: settings, your allowlist layer
 (`allowlist.yaml`) and one directory per sandbox. On Linux, which has no
 Keychain, also the tokens you paste at `login`: unencrypted files in
 `_tokens`, readable by your user only, as `gh` and `glab` keep theirs on a
-machine without a keyring. Don't mount that folder, or your home folder,
-into a sandbox. Linux is new (2026-12-30): no real sandbox has been run
+machine without a keyring. `create` refuses to mount that folder, or one
+that holds it such as your home folder, into a sandbox. Linux is new (2026-12-30): no real sandbox has been run
 there yet. An x86-64 CPU without AVX2 and BMI can't boot microsandbox's
 guest kernel, and `create` times out after 180 seconds
 (`docs/microsandbox.md`, "Older x86-64 CPUs").
@@ -133,6 +133,7 @@ guest kernel, and `create` times out after 180 seconds
 | `docs/design.md` | The design |
 | `docs/microsandbox.md` | microsandbox as the VM layer, and the checks behind it |
 | `docs/transparent-broker.md` | Proxy mode: the broker as the VM's outbound proxy |
+| `docs/tailscale.md` | Sandboxes on your machines that SSH to each other over your tailnet |
 | `docs/tracks.md` | Writing a track: what you can customize, and how |
 | `docs/library-split.md` | How the library and its seams were made |
 | `docs/enforcement.md` | What could make a harness like this required |

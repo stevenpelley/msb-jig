@@ -104,3 +104,25 @@ func TestBaseAllowlist(t *testing.T) {
 		t.Errorf("example.com: %v (%s)", d.Action, d.Reason)
 	}
 }
+
+// Tailscale's servers are refused even with an entry for them, which no
+// layer can have (ParseEntry).
+func TestNeverTailscale(t *testing.T) {
+	p := Policy{Brokered: []string{"login.tailscale.com"}, Allow: []allowlist.Entry{{Pattern: "*.tailscale.com", Port: 443}, {Pattern: "nottailscale.com", Port: 443}}}
+	for _, h := range []string{"controlplane.tailscale.com", "LOGIN.tailscale.com.", "derp1.tailscale.com", "tailscale.com"} {
+		if d := p.Decide(h, 443); d.Action != Deny {
+			t.Errorf("%s: %+v", h, d)
+		}
+		if d := p.Reach(h); d.Action != Deny {
+			t.Errorf("%s resolves: %+v", h, d)
+		}
+	}
+	if d := p.Decide("nottailscale.com", 443); d.Action != Splice {
+		t.Errorf("%+v", d)
+	}
+	for _, s := range []string{"tailscale.com", "*.tailscale.com", "derp1.tailscale.com:80"} {
+		if _, err := allowlist.ParseEntry(s); err == nil {
+			t.Errorf("%s parses", s)
+		}
+	}
+}

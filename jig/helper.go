@@ -19,7 +19,15 @@ const (
 )
 
 // helperJob runs the helper. The host is vsock's address 2.
-var helperJob = fmt.Sprintf("exec python3 %s vsock:2:%d >>%s 2>&1", helperFile, brokerPort, helperLog)
+// With tailnet it also takes the other sandboxes' SSH connections, once
+// their sshd is set up (sshInSetup).
+func helperJob(tailnet bool) string {
+	ssh := ""
+	if tailnet {
+		ssh = " sshd " + sshInConfig
+	}
+	return fmt.Sprintf("exec python3 %s vsock:2:%d%s >>%s 2>&1", helperFile, brokerPort, ssh, helperLog)
+}
 
 // helperWait is how long awaitHelper waits.
 var helperWait = 30 * time.Second

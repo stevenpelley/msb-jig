@@ -48,6 +48,18 @@ func providerUsage() string {
 	return b.String()
 }
 
+// tailscaleUsage is the tailscale command's lines, for a track that offers it.
+func tailscaleUsage() string {
+	if !offersTailscale() {
+		return ""
+	}
+	return `  tailscale prune --idle <time>
+                          delete sandboxes offline for longer (7d, 36h) from your tailnet,
+                          every machine's, after listing them and asking (login
+                          tailscale-prune); a pruned one joins again when started
+`
+}
+
 // optionUsage is the usage's first line's options, and their section.
 func optionUsage() (synopsis, section string) {
 	if len(track.Options) == 0 {
@@ -134,7 +146,7 @@ Rarely:
   ca [<pem-file>...|--clear]
                           extra CA certificates the sandboxes trust, such as a
                           TLS-inspecting proxy's root; none given: show them
-  ssh-config <name>       write and print its OpenSSH Host block, for ssh or
+`+tailscaleUsage()+`  ssh-config <name>       write and print its OpenSSH Host block, for ssh or
                           another editor (`+ed+` writes it itself)
   self uninstall [--yes]  remove `+c+`: every sandbox, its state, the stored
                           tokens and this command
@@ -264,6 +276,11 @@ func Main(t Track) {
 		build(args)
 	case "ca":
 		caCmd(args)
+	case "tailscale":
+		if !offersTailscale() {
+			usage()
+		}
+		tailscaleCmd(args)
 	case "allowlist":
 		if len(args) != 0 {
 			usage()
@@ -395,7 +412,7 @@ func agentCmd() string { return track.Agent.Command() }
 // commands are the CLI's own commands, which the agent's and the
 // editor's can't be.
 var commands = []string{"create", "start", "ssh", "stop", "rm", "setup", "login", "logout", "build",
-	"denied", "allowlist", "broker", "ca", "ssh-config", "self", "editor", "agent", "help"}
+	"denied", "allowlist", "broker", "ca", "ssh-config", "self", "tailscale", "editor", "agent", "help"}
 
 // allowlistCmd prints the hosts a new sandbox would reach: the base, the
 // JIG_LAYERS files and the user's layer, less the hosts of the providers

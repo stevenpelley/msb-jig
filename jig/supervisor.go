@@ -93,6 +93,8 @@ type config struct {
 	// socket: the broker's mode is socket. proxy is set too: the providers
 	// and the guest's settings are the same.
 	socket bool
+	// tailnet is the sandbox's device, if it has one (tailscale.go).
+	tailnet Tailnet
 }
 
 func loadConfig(name, state string) config {
@@ -182,6 +184,14 @@ func run(name, state string) {
 	defer unlock()
 	defer os.Remove(filepath.Join(state, "ready"))
 
+	// The device joins while the sandbox starts: it's all on this side.
+	var joined <-chan string
+	if c.tailscale {
+		c.tailnet = newTailnet(c, log)
+		defer c.tailnet.Close()
+		joined = joinTailnet(ctx, c.tailnet, name, log)
+	}
+
 	// The broker first: the guest's route needs the socket to exist, and
 	// the proxy's address goes in the sandbox's spec.
 	listen, closeBroker, err := startBroker(ctx, &c, log)
@@ -217,7 +227,7 @@ func run(name, state string) {
 			fail("the helper: %v", err)
 		}
 		jobsDone.Add(1)
-		go func() { defer jobsDone.Done(); keep(ctx, sb, log, stopped, "helper", helperJob) }()
+		go func() { defer jobsDone.Done(); keep(ctx, sb, log, stopped, "helper", helperJob(c.tailnet != nil)) }()
 		if err := awaitHelper(ctx, sb); err != nil {
 			_ = sb.Stop(context.Background(), 30*time.Second)
 			fail("%v", err)
@@ -259,6 +269,10 @@ func run(name, state string) {
 	for name, cmd := range jobs {
 		jobsDone.Add(1)
 		go func() { defer jobsDone.Done(); keep(ctx, sb, log, stopped, name, cmd) }()
+	}
+	if tailscaleOn() {
+		// Before ready, for start to say how it went.
+		startTailscale(ctx, sb, c, log, joined)
 	}
 	_ = os.WriteFile(filepath.Join(state, "ready"), nil, 0o600)
 	log.Info("ready", "name", name, "broker", listen)

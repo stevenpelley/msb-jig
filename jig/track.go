@@ -60,6 +60,10 @@ type Track struct {
 	// JIG_BROKER_MODE says otherwise: "server", "proxy" or "socket"
 	// (jig/brokermode.go). Empty: server.
 	BrokerMode string
+	// Tailnet runs a sandbox's device in the user's tailnet, on the host
+	// (msb-jig/tailnet, a module of its own: docs/tailscale.md). The logins
+	// Tailscale and TailscalePrune need it, and it them.
+	Tailnet func(TailnetConfig) Tailnet
 	// Options are the command's global options, each offering more
 	// providers (Option).
 	Options []Option
@@ -136,6 +140,9 @@ func (t Track) withDefaults() Track {
 	if !validBrokerMode(t.BrokerMode) {
 		fail("the track's BrokerMode %q: want server, proxy or socket", t.BrokerMode)
 	}
+	if _, ok := providerNamed(t.Providers, tailscaleName); ok != (t.Tailnet != nil) {
+		fail("the track needs both the Tailscale login and a Tailnet, or neither (jig.Track)")
+	}
 	if err := t.Guest.Validate(); err != nil {
 		fail("the track's guest settings: %v", err)
 	}
@@ -203,11 +210,14 @@ func editorProfile(root string) editor.Profile {
 	return editor.Profile{SSHConfig: filepath.Join(root, "ssh_config"), Hosts: sshHosts(root), Extensions: track.Agent.EditorExtensions()}
 }
 
-// provisionFiles are provision/'s files with the agent's and the
-// track's.
+// provisionFiles are provision/'s files with the agent's, OpenSSH if the
+// track offers Tailscale, and the track's.
 func provisionFiles() map[string]string {
 	f := guest.Provision()
 	maps.Copy(f, track.Agent.Components())
+	if offersTailscale() {
+		f["components/75-tailscale.sh"] = tailscaleComponent
+	}
 	maps.Copy(f, track.Components)
 	return f
 }

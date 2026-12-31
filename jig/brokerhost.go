@@ -26,6 +26,7 @@ type brokerSettings struct {
 	broker      providers.Config
 	egress      []allowlist.Entry
 	proxy       bool // the broker's mode is proxy (brokermode.go)
+	tailscale   bool // the sandbox has a device in the tailnet (tailscale.go)
 }
 
 // loadBrokerSettings are the settings of name's broker: the providers
@@ -34,6 +35,7 @@ func loadBrokerSettings(name, state string, proxy bool) brokerSettings {
 	b := brokerSettings{name: name, state: state, proxy: proxy, broker: brokerConfig()}
 	applyAgentLogin(state, &b.broker)
 	b.broker.Proxy = proxy
+	b.tailscale = loadBrokerMode(state) == modeSocket && tailscaleOn()
 	var err error
 	if b.egress, err = allowed(b.broker); err != nil {
 		fail("%v", err)
@@ -56,6 +58,9 @@ func startBroker(ctx context.Context, c *config, log *slog.Logger) (string, func
 		// The socket is the user's alone, and only this sandbox has a route
 		// to it.
 		px.NoPassword = true
+		if c.tailnet != nil {
+			px.Sandboxes = c.tailnet
+		}
 		sock := brokerSocket(c.state)
 		l, err := broker.ListenUnix(sock)
 		if err != nil {

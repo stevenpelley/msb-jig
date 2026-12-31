@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""helper.py unix:<path> | vsock:<cid>:<port>
+"""helper.py unix:<path> | vsock:<cid>:<port> [sshd <config> | connect <host> <port>]
 
 Gives a sandbox with no network DNS, HTTP and HTTPS through the broker's
 socket, for programs that know nothing of a proxy (docs/broker-split.md).
@@ -16,6 +16,13 @@ port 80, say). It's in a network namespace of its own, joined to the sandbox
 by a veth pair. Only the listeners are in there: this process stays outside,
 where the socket is.
 
+With sshd <config>, it also takes the connections from the user's other
+sandboxes, which the broker hands over one at a time, and runs an sshd with
+that config on each (docs/tailscale.md). Nothing listens for them.
+
+With connect <host> <port>, it does none of this: it connects its own input and
+output to the host through the broker, as ssh's ProxyCommand. Any user can.
+
 This is no security boundary: the socket is the only way out with it or
 without it, and the broker decides.
 """
@@ -23,8 +30,10 @@ import os
 import resource
 import socket
 import struct
+import subprocess
 import sys
 import threading
+import time
 
 ADDR = "198.18.0.1"  # the broker's DNS answers say the same (broker/dns.go)
 OURS = "198.18.0.2"  # the sandbox's end
@@ -54,7 +63,8 @@ def connect(target):
                 raise OSError("the broker closed the connection")
             head += b
         if head.split(None, 2)[1] != b"200":
-            raise OSError(f"the broker answered {head.splitlines()[0]!r}")
+            why = s.recv(4096).decode(errors="replace").strip()
+            raise OSError(why or f"the broker answered {head.splitlines()[0]!r}")
     except BaseException:
         s.close()
         raise
@@ -105,6 +115,56 @@ def accept(listener, target):
             threading.Event().wait(0.05)
             continue
         threading.Thread(target=relay, args=(client, target), daemon=True).start()
+
+
+# --- SSH from the other sandboxes, and to them
+
+
+SSH_IN = "ssh-in.broker.internal:22"  # the broker's name for it (broker/sandboxes.go)
+
+
+def ssh_in(config):
+    while True:
+        try:
+            if not os.path.exists(config):  # not set up yet
+                raise OSError
+            s = connect(SSH_IN)  # returns when a sandbox connects
+        except OSError as e:
+            if e.args:
+                log("ssh-in:", e)
+            time.sleep(2)
+            continue
+        with s:
+            try:
+                p = subprocess.Popen(["/usr/sbin/sshd", "-i", "-e", "-f", config], stdin=s, stdout=s)
+                threading.Thread(target=p.wait, daemon=True).start()
+            except OSError as e:
+                log("sshd:", e)
+                time.sleep(2)
+
+
+def stdio(target):
+    try:
+        s = connect(target)
+    except OSError as e:
+        sys.exit(f"{target}: {e}")
+
+    def send():
+        try:
+            while d := os.read(0, BUFFER):
+                s.sendall(d)
+            s.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+    threading.Thread(target=send, daemon=True).start()
+    try:
+        while d := s.recv(BUFFER):
+            while d:
+                d = d[os.write(1, d):]
+    except OSError:
+        pass
+    os._exit(0)  # send may still wait for input
 
 
 # --- DNS: over TCP the broker's own framing, so relayed; over UDP framed here
@@ -210,6 +270,8 @@ def listeners():
 
 
 def main():
+    if sys.argv[2:3] == ["connect"]:
+        return stdio(f"{sys.argv[3]}:{sys.argv[4]}")
     # Each connection takes two files; the usual limit is 1,024.
     most = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
     resource.setrlimit(resource.RLIMIT_NOFILE, (most, most))
@@ -217,6 +279,8 @@ def main():
     for port, s in tcp.items():
         target = DNS if port == 53 else f"{ADDR}:{port}"
         threading.Thread(target=accept, args=(s, target), daemon=True).start()
+    if sys.argv[2:3] == ["sshd"]:
+        threading.Thread(target=ssh_in, args=(sys.argv[3],), daemon=True).start()
     # Written in place: it may be a mounted file.
     with open("/etc/resolv.conf", "w") as f:
         f.write(f"nameserver {ADDR}\n")

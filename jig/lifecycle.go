@@ -143,8 +143,12 @@ func rm(name, state string, force bool) {
 	if err := track.Backend.Remove(context.Background(), name); err != nil {
 		fail("remove: %v", err)
 	}
+	_, terr := os.Stat(tailnetDir(state))
 	clearSandboxState(name, state)
 	fmt.Println("removed", name, "(state kept in", state+")")
+	if terr == nil {
+		fmt.Printf("its device in the tailnet stays, for the next sandbox called %s, until %s tailscale prune\n", name, cli())
+	}
 }
 
 // clearSandboxState removes the files that belong to one sandbox of this
@@ -167,6 +171,7 @@ func clearSandboxState(name, state string) {
 	// And who holds the agent's credential, by jig.yaml.
 	_ = os.Remove(agentLoginFile(state))
 	_ = os.Remove(proxyPortFile(state))
+	_ = os.Remove(tailscaleFile(state))
 	// And the broker's CA, which only that sandbox trusted: the next
 	// one gets its own, constrained to the names its mode needs.
 	_ = os.RemoveAll(filepath.Join(state, "broker-ca"))
@@ -201,6 +206,7 @@ func startSupervisor(name, state string) {
 	}
 	ready := filepath.Join(state, "ready")
 	_ = os.Remove(ready)
+	_ = os.Remove(tailscaleFile(state)) // the supervisor writes this start's
 	self, _ := os.Executable()
 	c := exec.Command(self)
 	// The options given, not any in the caller's environment.
@@ -230,6 +236,9 @@ func startSupervisor(name, state string) {
 					name, c.Process.Pid, agentCmd(), cli())
 				if _, err := track.Editor.Find(); err == nil { // optional (setupEditor)
 					fmt.Printf("  editor:  %s %s %s\n", cli(), track.Editor.Name(), name)
+				}
+				if b, err := os.ReadFile(tailscaleFile(state)); err == nil {
+					fmt.Printf("  tailnet: %s\n", strings.TrimSpace(string(b)))
 				}
 				fmt.Printf("  stop:    %s stop %s\n", cli(), name)
 				return
