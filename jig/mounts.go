@@ -67,11 +67,42 @@ func parseMount(spec string) (Mount, error) {
 	if fi, err := os.Stat(host); err != nil || !fi.IsDir() {
 		return Mount{}, fmt.Errorf("-v %s: %s isn't a folder", spec, host)
 	}
+	if (tokenFiles || offersTailscale()) && showsState(host) {
+		return Mount{}, fmt.Errorf("-v %s: the sandbox would see %s's own files in %s, which hold keys", spec, cli(), stateRoot())
+	}
 	mt := Mount{Host: host, Guest: path.Clean(parts[1]), ReadOnly: parts[2] == "ro"}
 	if !strings.HasPrefix(mt.Guest, guestMounts+"/") || mt.Guest == shareGuest {
 		return Mount{}, fmt.Errorf("-v %s: the guest path must be under %s/, and not %s", spec, guestMounts, shareGuest)
 	}
 	return mt, nil
+}
+
+// showsState reports whether host, links resolved, holds the state
+// directory, or is the tokens' folder or a sandbox's in it, but for its
+// exchange folder: off macOS the tokens are files there, and everywhere the
+// identities of the sandboxes' tailnet devices are. Another folder there is
+// the user's own.
+func showsState(host string) bool {
+	real := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return p
+	}
+	host, root := real(host), real(stateRoot())
+	if r, err := filepath.Rel(host, root); err == nil && r != ".." && !strings.HasPrefix(r, "../") {
+		return true
+	}
+	r, err := filepath.Rel(root, host)
+	if err != nil || r == ".." || strings.HasPrefix(r, "../") {
+		return false
+	}
+	parts := strings.Split(r, "/")
+	if parts[0] == filepath.Base(tokenDir()) {
+		return true
+	}
+	_, err = os.Stat(filepath.Join(root, parts[0], "run.lock")) // a sandbox's (lockState)
+	return err == nil && (len(parts) < 2 || parts[1] != "share")
 }
 
 // inRepo returns the folder holding .git at or above dir, or "".

@@ -281,6 +281,15 @@ jig.ProviderCLI{
 `jig/login_claude.go` is the smallest example; `login_gitlab.go` reads
 the user's own CLI login.
 
+### Tailscale: `jig.Tailscale`, `jig.TailscalePrune`, `Track.Tailnet`
+
+Logins without a broker provider: the host makes auth keys with them, and
+runs a device in the user's tailnet for each socket-mode sandbox, to SSH to
+the others (`docs/tailscale.md`). They need `Track.Tailnet`, from the module
+`github.com/stevenpelley/msb-jig/tailnet` (Go 1.27.4). They also put OpenSSH
+in the track's image and `tailscale prune` in its commands. Set
+`BrokerMode: "socket"`: sandboxes in the other modes don't join.
+
 ### Providers behind an option: `jig.Option`
 
 A provider a user should turn on knowingly each time (one still under

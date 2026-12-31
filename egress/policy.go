@@ -64,6 +64,9 @@ func (p Policy) Decide(name string, port int) Decision {
 	if !ok {
 		return Decision{Reason: fmt.Sprintf("%q is not a hostname", name)}
 	}
+	if allowlist.Never(n) {
+		return Decision{Name: n, Reason: n + " is never allowed: a sandbox could join someone's tailnet"}
+	}
 	if slices.ContainsFunc(p.Brokered, func(b string) bool { return strings.EqualFold(b, n) }) {
 		if port != 443 {
 			return Decision{Name: n, Reason: fmt.Sprintf("%s is brokered; use https on port 443, not port %d", n, port)}

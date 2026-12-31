@@ -23,7 +23,8 @@
 # agent/<user>/mac-check-<time>, at a commit the repository already has,
 # pushed to GITHUB_REPO and GITLAB_REPO and deleted again. It also tries a
 # PR merge and a push to another branch, which the broker must refuse. With
-# a Claude login it sends two prompts.
+# a Claude login it sends two prompts. With a Tailscale login and MODE=socket
+# the sandbox gets a device in your tailnet, which stays until you prune it.
 set -uo pipefail
 
 MODE=${MODE:-proxy}
@@ -109,12 +110,16 @@ step "msb-jig: vet and tests"
 check "gofmt" bash -c 'test -z "$(gofmt -l .)"'
 check "go vet" go vet ./...
 check "go test" go test ./...
+uses_tailnet=$(grep -l 'msb-jig/tailnet"' "$TRACK"/*.go 2>/dev/null)
+if [ -n "$uses_tailnet" ]; then check "go test, tailnet/" bash -c 'cd tailnet && go vet . && go test .'; fi
 
 step "The track's command: build"
 cd "$TRACK" || exit 1
 mod=$(go list -m -f '{{.Dir}}') && [ -n "$mod" ] || die "$TRACK isn't in a Go module"
-gov=$({ go list -m -f '{{.GoVersion}}'; cd "$MSBJIG" && go list -m -f '{{.GoVersion}}'; } | sort -V | tail -1)
-printf 'go %s\n\nuse (\n\t"%s"\n\t"%s"\n)\n' "$gov" "$mod" "$MSBJIG" >"$TMP/go.work"
+mods=("$mod" "$MSBJIG")
+[ -z "$uses_tailnet" ] || mods+=("$MSBJIG/tailnet") # a module of its own
+gov=$(for m in "${mods[@]}"; do (cd "$m" && go list -m -f '{{.GoVersion}}'); done | sort -V | tail -1)
+{ printf 'go %s\n\nuse (\n' "$gov"; printf '\t"%s"\n' "${mods[@]}"; printf ')\n'; } >"$TMP/go.work"
 export GOWORK=$TMP/go.work
 check "build $TRACK with this msb-jig" go build -o "$BIN" . || die "no build, nothing to check"
 used=$(go list -m -f '{{.Dir}}' github.com/stevenpelley/msb-jig 2>/dev/null)
@@ -246,6 +251,15 @@ if has CLAUDE_CODE_OAUTH_TOKEN; then
   CHECK_TIMEOUT=330 check "claude -p, a long response, whole" guest -u agent \
     'timeout 300 claude -p "Without using any tool, write every integer from 1 to 1000, one per line, and nothing else." >/tmp/mac-check.long; n=$(grep -cxE "[0-9]+" /tmp/mac-check.long); echo "$n numbers, the last: $(tail -1 /tmp/mac-check.long)"; test "$n" -ge 1000 && tail -3 /tmp/mac-check.long | grep -qx 1000'
 else skip "Claude: no token ($CLI login claude)"; fi
+
+step "Guest: Tailscale (docs/tailscale.md)"
+if [ "$MODE" = socket ] && grep -E '^tailscale ' <<<"$logins" | grep -qv 'not logged in'; then
+  # The host's answer names the other sandboxes, or says there are none.
+  check "in the tailnet: ssh asks the host for a name" guest -u agent \
+    'ssh no-such-name.sandbox true 2>&1 | grep -E "there are: |no other sandbox"'
+  check "Tailscale's servers are refused" guest -u agent 'for h in controlplane login api derp1; do ! curl -sS -m 10 -o /dev/null https://$h.tailscale.com/ || exit 1; done'
+  check "no device key in the guest" guest '! grep -rlE "tskey-|privkey:" /root /etc /var/lib/tailscale /home/agent/.ssh 2>/dev/null'
+else skip "Tailscale: not logged in ($CLI login tailscale), or not MODE=socket"; fi
 
 step "Guest: package installs and Docker (spliced)"
 CHECK_TIMEOUT=300 check "apt-get update and install (plain HTTP or HTTPS mirrors)" guest \

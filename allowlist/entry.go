@@ -36,11 +36,26 @@ func ParseEntry(spec string) (Entry, error) {
 	if !ValidHostname(name) || strings.Contains(name, "*") {
 		return Entry{}, fmt.Errorf("entry %q: not a hostname or *.suffix", spec)
 	}
+	if Never(name) {
+		return Entry{}, fmt.Errorf("entry %q: names under %s can't be allowed: a sandbox could join someone's tailnet (docs/tailscale.md)", spec, neverUnder)
+	}
 	if s != name && !strings.Contains(name, ".") {
 		return Entry{}, fmt.Errorf("entry %q: a wildcard needs at least two labels after it", spec)
 	}
 	e.Pattern = s
 	return e, nil
+}
+
+// neverUnder is Tailscale's domain, with its control servers and relays. A
+// sandbox that reaches them can be signed in to any tailnet, and through
+// it reach, and be reached from, what the allowlist forbids. Its SSH to
+// other sandboxes goes through the host, which has the device (tailnet/).
+const neverUnder = "tailscale.com"
+
+// Never reports whether host (lowercase) is one no sandbox may reach,
+// whatever a layer says.
+func Never(host string) bool {
+	return host == neverUnder || strings.HasSuffix(host, "."+neverUnder)
 }
 
 // Matches reports whether the entry allows host (lowercase) on port.

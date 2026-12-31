@@ -32,6 +32,9 @@ func guestConfig(c config) guest.Config {
 	}
 	g.Add(c.broker.Guest())
 	g.Add(track.Guest)
+	if c.tailscale {
+		g.Add(tailscaleGuest())
+	}
 	if len(g.Instructions) > 0 {
 		g.Instructions = slices.Insert(g.Instructions, 0, guest.Instructions("header", nil))
 	}
