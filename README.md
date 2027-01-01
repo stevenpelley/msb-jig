@@ -120,10 +120,11 @@ State lives in `~/.<cli>`: settings, your allowlist layer
 Keychain, also the tokens you paste at `login`: unencrypted files in
 `_tokens`, readable by your user only, as `gh` and `glab` keep theirs on a
 machine without a keyring. Don't mount that folder, or your home folder,
-into a sandbox. Linux is new (2026-12-30): no real sandbox has been run
-there yet. An x86-64 CPU without AVX2 and BMI can't boot microsandbox's
+into a sandbox. Linux is new (2026-12-30): `create` and Docker in the
+sandbox work on one x86-64 server; `checks/mac-check.sh` hasn't been run
+there. An x86-64 CPU without AVX2 and BMI can't boot microsandbox's
 guest kernel, and `create` times out after 180 seconds
-(`docs/microsandbox.md`, "Older x86-64 CPUs").
+(`docs/microsandbox.md`, "Older x86-64 CPUs", has a workaround).
 
 ## Documentation
 

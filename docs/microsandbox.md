@@ -18,7 +18,8 @@ works on mounts"). No API change we use; untested on the Mac until
 `checks/mac-check.sh` runs with it.
 
 Update (2026-12-30): the Go SDK is at v0.8.7, for msb 0.8.7 (Homebrew's
-version). No API change we use; untested with a real sandbox until
+version). No API change we use. A sandbox was created on Linux x86-64 the
+same day, and Docker ran in it; untested on the Mac until
 `checks/mac-check.sh` runs with it.
 
 **Older x86-64 CPUs** (2026-12-30, Linux): from 0.7.15 the guest kernel
@@ -30,7 +31,12 @@ readiness"; `msb run alpine -- echo hi` hangs too. Disassembled, the
 library is the same file in 0.8.5, 0.8.7 and 0.9.0-rc.2; 0.7.14's (kernel
 6.12.115) has almost none of those instructions. Pointing
 `MSB_LIBKRUNFW_PATH` at 0.7.14's, with `MSB_PATH` at the installed `msb`,
-worked for the issue's reporter with msb 0.7.16; *unverified* with 0.8.7.
+worked for the issue's reporter with msb 0.7.16, and on the N5095A with
+0.8.7: `create`, and `docker run hello-world` in the sandbox (user,
+2026-12-30). Every `create` and `start` needs both variables. The
+library's SHA-256 is
+`e5480f2feb911c5d9a508559cc13e35983c9811acc2f136e24bb8040461a7a52`. Its
+kernel is three patch releases behind, so drop it once #2127 is fixed.
 
 **Verdict:** it works as the VM layer, and replaced Lima plus
 `jig-net`'s netstack and filter on 2026-11-22. `<cli> up`,
