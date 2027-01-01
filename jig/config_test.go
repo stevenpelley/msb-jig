@@ -96,6 +96,37 @@ func TestJigConfigLocalWins(t *testing.T) {
 	}
 }
 
+// ~, $HOME and ${HOME} at the start of a path are the user's home folder.
+func TestJigConfigHome(t *testing.T) {
+	_, local := configDirs(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repos := filepath.Join(home, "repos")
+	if err := os.MkdirAll(repos, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, local, "volumes:\n  - ~/repos:/mnt/a:rw\n  - $HOME/repos:/mnt/b:ro\n  - ${HOME}/repos:/mnt/c:rw\n  - ~:/mnt/d:ro\nimage:\n  dockerfile: ~/image/Dockerfile\n  context: $HOME/ctx\n")
+	c, err := readJigConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := jigConfig{
+		Mounts: []Mount{{Host: repos, Guest: "/mnt/a"}, {Host: repos, Guest: "/mnt/b", ReadOnly: true},
+			{Host: repos, Guest: "/mnt/c"}, {Host: home, Guest: "/mnt/d", ReadOnly: true}},
+		Dockerfile: filepath.Join(home, "image/Dockerfile"), Context: filepath.Join(home, "ctx"), Files: []string{local},
+	}
+	if !reflect.DeepEqual(c, want) {
+		t.Errorf("got  %+v\nwant %+v", c, want)
+	}
+	// Another user's home and other variables aren't expanded.
+	for _, host := range []string{"~someone/repos", "$HOMES/repos", "$OTHER/repos"} {
+		writeFile(t, local, "volumes:\n  - "+host+":/mnt/a:rw\n")
+		if _, err := readJigConfig(); err == nil {
+			t.Errorf("%s: want an error", host)
+		}
+	}
+}
+
 // Mistakes name the file.
 func TestJigConfigErrors(t *testing.T) {
 	_, local := configDirs(t)

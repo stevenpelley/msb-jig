@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -33,6 +34,11 @@ import (
 ////   - agent_login: broker or sandbox, who holds the agent's model
 //     credential (agentlogin.go); sandbox for Claude Code's Remote
 //     Control.
+//
+// A path on the Mac (a volume's host, dockerfile, context) may start with
+// ~, $HOME or ${HOME}, so that one file serves machines and people with
+// different user names. Nothing else is expanded: -v's paths are the
+// shell's to expand.
 //
 // Unknown keys are refused, so a misspelled one isn't ignored. What
 // create reads is fixed for the sandbox it makes (mounts.json,
@@ -129,19 +135,42 @@ func readConfigFile(path string) (*configFile, error) {
 	return &f, nil
 }
 
+// expandHome replaces a leading ~, $HOME or ${HOME}, alone or before a /,
+// with the user's home folder. It takes a path or a volume's spec, whose
+// host path ends at the first colon.
+func expandHome(p string) (string, error) {
+	for _, h := range []string{"~", "$HOME", "${HOME}"} {
+		rest, ok := strings.CutPrefix(p, h)
+		if !ok || (rest != "" && rest[0] != '/' && rest[0] != ':') {
+			continue
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", p, err)
+		}
+		return home + rest, nil
+	}
+	return p, nil
+}
+
 // apply puts file f, read from path, over c.
 func (c *jigConfig) apply(path string, f *configFile) error {
 	dir := filepath.Dir(path)
-	rel := func(p string) string {
-		if p == "" || filepath.IsAbs(p) {
-			return p
+	rel := func(p string) (string, error) {
+		p, err := expandHome(p)
+		if err != nil || p == "" || filepath.IsAbs(p) {
+			return p, err
 		}
-		return filepath.Join(dir, p)
+		return filepath.Join(dir, p), nil
 	}
 	seen := map[string]bool{}
 	for _, spec := range f.Volumes {
-		if len(spec) > 0 && spec[0] == '.' {
-			spec = rel(spec)
+		spec, err := expandHome(spec)
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(spec, ".") {
+			spec = filepath.Join(dir, spec)
 		}
 		mt, err := parseMount(spec)
 		if err != nil {
@@ -172,8 +201,13 @@ func (c *jigConfig) apply(path string, f *configFile) error {
 			}
 			c.Dockerfile, c.Context = "", "" // the base image alone, whatever the user's file says
 		} else {
-			c.Dockerfile = rel(f.Image.Dockerfile)
-			c.Context = rel(f.Image.Context)
+			var err error
+			if c.Dockerfile, err = rel(f.Image.Dockerfile); err != nil {
+				return err
+			}
+			if c.Context, err = rel(f.Image.Context); err != nil {
+				return err
+			}
 			if c.Context == "" {
 				c.Context = filepath.Dir(c.Dockerfile)
 			}

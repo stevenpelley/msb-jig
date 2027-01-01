@@ -97,11 +97,12 @@ Build your track's command (above); `<cli>` below is its name
 
 What stays the same from one sandbox to the next goes in `jig.yaml`:
 `~/.<cli>/jig.yaml` for your defaults, and `./jig.yaml` in the folder you
-run `create` from, whose settings win. Relative paths are the file's.
+run `create` from, whose settings win. Relative paths are the file's, and a path may start with
+`~` or `$HOME`, so the file can be shared between people and machines.
 
 ```yaml
 volumes:                  # as msb create -v: <host>:<guest>:ro|rw, guest under /mnt
-  - /Users/me/repos:/mnt/repos:rw
+  - ~/repos:/mnt/repos:rw
 engine: podman            # docker or podman; default: the first that answers
 image:                    # your Dockerfile on the base image (ARG JIG_BASE, FROM ${JIG_BASE})
   dockerfile: image/Dockerfile
