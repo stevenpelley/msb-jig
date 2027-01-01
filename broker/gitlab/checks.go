@@ -65,6 +65,17 @@ func (g *Checks) MRNote(c *broker.Call) broker.Decision {
 	return g.existing(c)
 }
 
+// UnsubmittedNote: a comment of an unsubmitted review, without a quick
+// action, which GitLab would run when the user submits it.
+func (g *Checks) UnsubmittedNote(c *broker.Call) broker.Decision {
+	ps, err := params(c)
+	if err != nil {
+		return broker.Deny("%v", err)
+	}
+	c.Note("repo", c.Var("project"))
+	return noQuickActions(ps)
+}
+
 func (g *Checks) existing(c *broker.Call) broker.Decision {
 	pid := c.Var("project")
 	c.Note("repo", pid)

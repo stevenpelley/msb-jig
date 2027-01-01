@@ -42,6 +42,8 @@ func Routes(up broker.Upstreams, c Config) []broker.Route {
 		{Method: "POST", Path: mr + "/merge_when_pipeline_succeeds", Op: "mr.merge", Check: broker.Never(broker.NeverMerge)},
 		{Method: "POST", Path: mr + "/approve", Op: "mr.approve", Check: broker.Never(broker.NeverApprove)},
 		{Method: "POST", Path: mr + "/unapprove", Op: "mr.approve", Check: broker.Never(broker.NeverApprove)},
+		{Method: "PUT POST", Path: mr + "/draft_notes/{note}/publish", Op: "mr.review", Check: broker.Never(broker.NeverSubmit)},
+		{Method: "POST", Path: mr + "/draft_notes/bulk_publish", Op: "mr.review", Check: broker.Never(broker.NeverSubmit)},
 
 		// REST: reads.
 		{Method: "GET HEAD", Path: "/api/v4/{path...}", Op: "api.read", Check: broker.Read, To: api},
@@ -56,6 +58,10 @@ func Routes(up broker.Upstreams, c Config) []broker.Route {
 		{Method: "PUT", Path: mr + "/discussions/{discussion}", Op: "mr.note", Check: gl.MRNote, To: api},
 		{Method: "POST", Path: mr + "/discussions/{discussion}/notes", Op: "mr.note", Check: gl.MRNote, To: api},
 		{Method: "PUT", Path: mr + "/discussions/{discussion}/notes/{note}", Op: "mr.note", Check: gl.MRNote, To: api},
+		// REST: an unsubmitted review, on any merge request. GitLab calls its
+		// comments draft notes; only their author sees them.
+		{Method: "POST", Path: mr + "/draft_notes", Op: "mr.review", Check: gl.UnsubmittedNote, To: api},
+		{Method: "PUT", Path: mr + "/draft_notes/{note}", Op: "mr.review", Check: gl.UnsubmittedNote, To: api},
 		{Method: "DELETE", Path: p + "/repository/branches/{branch}", Op: "branch.delete", Check: gl.BranchDelete, To: api},
 
 		// GraphQL: queries only.

@@ -83,17 +83,54 @@ func (g *Checks) ExistingPR(c *broker.Call) broker.Decision {
 	return broker.ExistingFromAgentBranch(g.User, g.prHead(c))
 }
 
-// ReviewPR: a review comment, never an approval.
+// ReviewPR: a review that comments, never an approval. On a pull request
+// that isn't from an agent branch, only an unsubmitted one.
 func (g *Checks) ReviewPR(c *broker.Call) broker.Decision {
 	g.note(c)
 	p, d := body(c)
 	if !d.Allow {
 		return d
 	}
-	if ev := str(p, "event"); ev != nil && strings.EqualFold(*ev, "APPROVE") {
+	return g.newReview(p, g.prHead(c))
+}
+
+// newReview decides a new review, REST's or GraphQL's, of a pull request
+// from branch head. GitHub submits it at once if it has an event, and else
+// keeps it, "pending", for its author alone to see.
+func (g *Checks) newReview(in map[string]any, head *string) broker.Decision {
+	if ev := str(in, "event"); ev != nil && strings.EqualFold(*ev, "APPROVE") {
 		return broker.Deny(broker.NeverApprove)
 	}
-	return broker.ExistingFromAgentBranch(g.User, g.prHead(c))
+	d := broker.ExistingFromAgentBranch(g.User, head)
+	switch {
+	case d.Allow || head == nil:
+		return d
+	case in["event"] != nil:
+		return broker.Deny("%s (leave out event)", broker.NeverSubmit)
+	}
+	return broker.Allow()
+}
+
+// SubmitReview: a review of a pull request from an agent branch, never as
+// an approval.
+func (g *Checks) SubmitReview(c *broker.Call) broker.Decision {
+	g.note(c)
+	p, d := body(c)
+	if !d.Allow {
+		return d
+	}
+	return g.submittedReview(p, g.prHead(c))
+}
+
+func (g *Checks) submittedReview(in map[string]any, head *string) broker.Decision {
+	if ev := str(in, "event"); ev != nil && strings.EqualFold(*ev, "APPROVE") {
+		return broker.Deny(broker.NeverApprove)
+	}
+	d := broker.ExistingFromAgentBranch(g.User, head)
+	if !d.Allow && head != nil {
+		return broker.Deny(broker.NeverSubmit)
+	}
+	return d
 }
 
 func (g *Checks) DeleteBranch(c *broker.Call) broker.Decision {

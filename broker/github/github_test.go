@@ -114,9 +114,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"PR_fork":      map[string]any{"headRefName": "agent/alice/x", "isCrossRepository": true},
 				"THREAD_agent": map[string]any{"pullRequest": map[string]any{"headRefName": "agent/alice/x", "isCrossRepository": false}},
 				"ISSUE":        map[string]any{},
-				// Reviews of a human's pull request, unsubmitted and submitted.
-				"REVIEW_open": review("feature"),
-				"REVIEW_done": review("feature"),
+				// Reviews and their comments: of the agent's pull request, and
+				// of a human's, unsubmitted, submitted and somebody else's.
+				"REVIEW_agent":    review("agent/alice/x", "PENDING", true),
+				"REVIEW_open":     review("feature", "PENDING", true),
+				"REVIEW_done":     review("feature", "COMMENTED", true),
+				"REVIEW_not_ours": review("feature", "PENDING", false),
+				"COMMENT_open":    map[string]any{"pullRequestReview": review("feature", "PENDING", true)},
+				"COMMENT_done":    map[string]any{"pullRequestReview": review("feature", "COMMENTED", true)},
 			}[q.Variables["id"].(string)]
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"node": node}})
 			return
@@ -128,8 +133,8 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
-func review(head string) map[string]any {
-	return map[string]any{
+func review(head, state string, ours bool) map[string]any {
+	return map[string]any{"state": state, "viewerDidAuthor": ours,
 		"pullRequest": map[string]any{"headRefName": head, "isCrossRepository": false}}
 }
 
@@ -268,9 +273,39 @@ func TestGitHubAPI(t *testing.T) {
 		{"POST", "/api/graphql", gql(`mutation($e: PullRequestReviewEvent = COMMENT) { addPullRequestReview(input:{pullRequestId:"PR_human", event:$e}) { clientMutationId } }`, ""), false},
 		{"POST", "/api/graphql", gql(`mutation($i: AddPullRequestReviewInput = {pullRequestId:"PR_agent", event:APPROVE}) { addPullRequestReview(input:$i) { clientMutationId } }`, ""), false},
 		{"POST", "/api/graphql", gql(`mutation($p: ID! = "PR_human") { closePullRequest(input:{pullRequestId:$p}) { clientMutationId } }`, ""), false},
+		// Someone else's pull request: a review may be made, not submitted.
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews", `{"body":"x","comments":[{"path":"a","line":1,"body":"y"}]}`, true},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/3/reviews", `{"body":"x"}`, true}, // from a fork
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews", `{"event":null,"body":"x"}`, true},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews", `{"event":"COMMENT","body":"x"}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews", `{"event":"REQUEST_CHANGES","body":"x"}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews", `{"event":["COMMENT"],"body":"x"}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/9/reviews", `{"body":"x"}`, false}, // no such pull request
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews/5/events", `{"event":"COMMENT"}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/2/reviews/5/events", `{}`, false},
+		{"POST", "/api/v3/repos/octo/dotfiles/pulls/1/reviews/5/events", `{"event":"COMMENT"}`, true},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReview(input:{pullRequestId:"PR_human", body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReview(input:{pullRequestId:"PR_fork", body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReview(input:{pullRequestId:"ISSUE", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReview(input:{pullRequestId:"PR_human", event:COMMENT, body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { submitPullRequestReview(input:{pullRequestId:"PR_human", event:COMMENT}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { submitPullRequestReview(input:{pullRequestReviewId:"REVIEW_open", event:COMMENT}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { submitPullRequestReview(input:{pullRequestReviewId:"REVIEW_agent", event:COMMENT}) { clientMutationId } }`, ""), true},
 		// Both IDs: which one GitHub goes by isn't ours to guess.
 		{"POST", "/api/graphql", gql(`mutation { submitPullRequestReview(input:{pullRequestId:"PR_agent", pullRequestReviewId:"REVIEW_open", event:COMMENT}) { clientMutationId } }`, ""), false},
 		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestId:"PR_agent", pullRequestReviewId:"REVIEW_done", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestId:"PR_agent", body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestReviewId:"REVIEW_agent", body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestReviewId:"REVIEW_open", path:"a", line:1, body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestReviewId:"REVIEW_done", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestReviewId:"REVIEW_not_ours", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{pullRequestId:"PR_human", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { addPullRequestReviewThread(input:{body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { updatePullRequestReview(input:{pullRequestReviewId:"REVIEW_open", body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { updatePullRequestReview(input:{pullRequestReviewId:"REVIEW_done", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { updatePullRequestReviewComment(input:{pullRequestReviewCommentId:"COMMENT_open", body:"x"}) { clientMutationId } }`, ""), true},
+		{"POST", "/api/graphql", gql(`mutation { updatePullRequestReviewComment(input:{pullRequestReviewCommentId:"COMMENT_done", body:"x"}) { clientMutationId } }`, ""), false},
+		{"POST", "/api/graphql", gql(`mutation { updatePullRequestReviewComment(input:{pullRequestReviewCommentId:"PR_agent", body:"x"}) { clientMutationId } }`, ""), false},
 	}
 	for _, c := range cases {
 		f.mu.Lock()

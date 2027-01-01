@@ -7,7 +7,11 @@
   Pushes to any other branch, and push options, are refused. Then open a
   pull request: `gh pr create --head agent/{{.User}}/<branch> --base <target>`.
 - Only pull requests from `agent/{{.User}}/` branches can be edited, closed or
-  commented on; for a stack, target the branch below.
+  commented on; for a stack, target the branch below. On any other pull
+  request you can only write a review that stays unsubmitted: `gh api`
+  `repos/<owner>/<repo>/pulls/<n>/reviews` without an `event`. Nobody else
+  sees it until the user submits it. To add to it, or change it, use GraphQL
+  with the review's ID.
 - `gh stack` (github/gh-stack) is installed. It can list and view any
   stack, and create, add to or unstack stacks whose pull requests are all
   from `agent/{{.User}}/` branches; `gh stack merge` is refused.
