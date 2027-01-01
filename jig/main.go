@@ -105,7 +105,8 @@ Setting up:
                           recorded). A sandbox keeps the image it was created from
 
 jig.yaml, what create and build use: ./jig.yaml, then ~/.`+c+`/jig.yaml; the
-local file's settings win, and flags win over both. Relative paths are the file's:
+local file's settings win, and flags win over both. Relative paths are the file's;
+~, $HOME or ${HOME} at the start of one is your home folder:
   volumes:                - <host>:<guest>:ro|rw, as -v takes them; the two files'
                           lists combine (the local file's wins for one <guest>)
   engine: docker|podman   the engine that builds the image
