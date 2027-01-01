@@ -90,7 +90,7 @@ func (p parts) apiRoutes(graphqlPath string) []broker.Route {
 	pr := repo + "/pulls/{number}"
 	return []broker.Route{
 		// Never merge. Listed so the denial says why; approving is refused
-		// in ReviewPR.
+		// in ReviewPR and SubmitReview.
 		{Method: "PUT", Path: pr + "/merge", Op: "pr.merge", Check: broker.Never(broker.NeverMerge)},
 		{Method: "POST", Path: repo + "/merges", Op: "pr.merge", Check: broker.Never(broker.NeverMerge)},
 
@@ -102,12 +102,13 @@ func (p parts) apiRoutes(graphqlPath string) []broker.Route {
 		// The API's root: gh auth status reads the token's scopes from it.
 		{Method: "GET HEAD", Path: p.prefix + "/", Op: "api.read", Check: broker.Read, To: api},
 
-		// REST: pull requests from agent branches, on Owners' repositories.
+		// REST: pull requests from agent branches, on Owners' repositories;
+		// an unsubmitted review (/reviews without an event) on any.
 		{Method: "POST", Path: repo + "/pulls", Op: "pr.create", Check: mine(gh.CreatePR), To: api},
 		{Method: "PATCH", Path: pr, Op: "pr.update", Check: mine(gh.UpdatePR), To: api},
 		{Method: "POST DELETE", Path: pr + "/requested_reviewers", Op: "pr.update", Check: mine(gh.ExistingPR), To: api},
 		{Method: "POST", Path: pr + "/reviews", Op: "pr.review", Check: mine(gh.ReviewPR), To: api},
-		{Method: "POST", Path: pr + "/reviews/{review}/events", Op: "pr.review", Check: mine(gh.ReviewPR), To: api},
+		{Method: "POST", Path: pr + "/reviews/{review}/events", Op: "pr.review", Check: mine(gh.SubmitReview), To: api},
 		{Method: "POST", Path: pr + "/comments", Op: "pr.note", Check: mine(gh.ExistingPR), To: api},
 		{Method: "POST", Path: pr + "/comments/{comment}/replies", Op: "pr.note", Check: mine(gh.ExistingPR), To: api},
 		// A pull request's conversation comments are issue comments; the

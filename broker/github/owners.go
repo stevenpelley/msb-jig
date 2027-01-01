@@ -221,6 +221,9 @@ var mutationTarget = map[string][]string{
 	"createPullRequest":               {"repositoryId"},
 	"addPullRequestReview":            {"pullRequestId"},
 	"submitPullRequestReview":         {"pullRequestId", "pullRequestReviewId"},
+	"updatePullRequestReview":         {"pullRequestReviewId"},
+	"updatePullRequestReviewComment":  {"pullRequestReviewCommentId"},
+	"addPullRequestReviewThread":      {"pullRequestId", "pullRequestReviewId"},
 	"addComment":                      {"subjectId"},
 	"addPullRequestReviewThreadReply": {"pullRequestReviewThreadId"},
 	"resolveReviewThread":             {"threadId"},
@@ -228,11 +231,12 @@ var mutationTarget = map[string][]string{
 }
 
 // nodeOwnerQuery finds the owner of a repository, or of the repository a
-// pull request, review or review thread is in.
+// pull request, review, review comment or review thread is in.
 const nodeOwnerQuery = `query($id: ID!) { node(id: $id) {
   ... on Repository { owner { login } }
   ... on PullRequest { repository { owner { login } } }
   ... on PullRequestReview { repository { owner { login } } }
+  ... on PullRequestReviewComment { repository { owner { login } } }
   ... on PullRequestReviewThread { repository { owner { login } } }
 } }`
 

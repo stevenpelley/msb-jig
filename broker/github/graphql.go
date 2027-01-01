@@ -26,8 +26,10 @@ var mutations = map[string]mutationCheck{
 	"convertPullRequestToDraft":       onPR("pullRequestId"),
 	"requestReviews":                  onPR("pullRequestId"),
 	"addComment":                      onPR("subjectId"), // only on a pull request: an issue's lookup fails
-	"addPullRequestReview":            (*Checks).reviewMutation,
-	"submitPullRequestReview":         (*Checks).reviewMutation,
+	"addPullRequestReview":            (*Checks).addReview,
+	"submitPullRequestReview":         (*Checks).submitReview,
+	"updatePullRequestReview":         inUnsubmitted("pullRequestReviewId"),
+	"updatePullRequestReviewComment":  inUnsubmitted("pullRequestReviewCommentId"),
 	"addPullRequestReviewThread":      (*Checks).reviewThread,
 	"addPullRequestReviewThreadReply": onPR("pullRequestReviewThreadId"),
 	"resolveReviewThread":             onPR("threadId"),
@@ -70,26 +72,46 @@ func oneTarget(in map[string]any) broker.Decision {
 	return broker.Allow()
 }
 
-// reviewThread: a comment on a line, on a pull request from an agent branch.
+// addReview: as ReviewPR.
+func (g *Checks) addReview(c *broker.Call, in map[string]any) broker.Decision {
+	return g.newReview(in, g.nodePRHead(c, val(str(in, "pullRequestId"))))
+}
+
+// submitReview: as SubmitReview.
+func (g *Checks) submitReview(c *broker.Call, in map[string]any) broker.Decision {
+	if d := oneTarget(in); !d.Allow {
+		return d
+	}
+	id := str(in, "pullRequestId")
+	if id == nil {
+		id = str(in, "pullRequestReviewId")
+	}
+	return g.submittedReview(in, g.nodePRHead(c, val(id)))
+}
+
+// reviewThread: a comment on a line, on a pull request from an agent branch
+// or in an unsubmitted review. The review has to be named then: GitHub's
+// schema doesn't say what it does with a pull request that has none.
 func (g *Checks) reviewThread(c *broker.Call, in map[string]any) broker.Decision {
 	if d := oneTarget(in); !d.Allow {
 		return d
 	}
-	return onPR("pullRequestId")(g, c, in)
-}
-
-// reviewMutation: a review comment, never an approval.
-func (g *Checks) reviewMutation(c *broker.Call, in map[string]any) broker.Decision {
-	if d := oneTarget(in); !d.Allow {
-		return d
-	}
-	if ev := str(in, "event"); ev != nil && strings.EqualFold(*ev, "APPROVE") {
-		return broker.Deny(broker.NeverApprove)
-	}
-	if str(in, "pullRequestId") != nil {
+	id := str(in, "pullRequestReviewId")
+	if id == nil {
 		return onPR("pullRequestId")(g, c, in)
 	}
-	return onPR("pullRequestReviewId")(g, c, in)
+	if onPR("pullRequestReviewId")(g, c, in).Allow {
+		return broker.Allow()
+	}
+	return g.unsubmitted(c, *id)
+}
+
+// inUnsubmitted allows a change to a review, or to a comment of one (the
+// node field names), while it is unsubmitted, on any pull request.
+func inUnsubmitted(field string) mutationCheck {
+	return func(g *Checks, c *broker.Call, in map[string]any) broker.Decision {
+		return g.unsubmitted(c, val(str(in, field)))
+	}
 }
 
 func val(p *string) string {

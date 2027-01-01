@@ -13,6 +13,8 @@ import (
 //   - it changes or comments on only the ones whose source branch is
 //     already one of those (looked up from the provider, never trusted
 //     from the request; a fork's branch never counts);
+//   - on any other merge or pull request it may only write an unsubmitted
+//     review, which nobody else sees until a human submits it;
 //   - it never merges or approves: a human does.
 //
 // Reads are allowed. Everything a provider's route table doesn't list is
@@ -36,6 +38,8 @@ func Never(reason string) Check { return func(*Call) Decision { return Deny("%s"
 const (
 	NeverMerge   = "merging is never allowed through the broker; a human merges"
 	NeverApprove = "approving is never allowed through the broker"
+	// NeverSubmit: on a merge or pull request that isn't from an agent branch.
+	NeverSubmit = "a review of someone else's merge or pull request stays unsubmitted; a human submits it"
 )
 
 // Namespace is the branch prefix the agent may write under.

@@ -118,6 +118,40 @@ func (g *Checks) nodePRHead(c *broker.Call, id string) *string {
 	return broker.Ptr(h.HeadRefName)
 }
 
+// unsubmittedQuery finds the review that a node is, or is a comment of.
+const unsubmittedQuery = `query($id: ID!) { node(id: $id) {
+  ... on PullRequestReview { state viewerDidAuthor }
+  ... on PullRequestReviewComment { pullRequestReview { state viewerDidAuthor } }
+} }`
+
+// unsubmitted allows a node in a review of the user's that isn't submitted
+// yet, as GitHub reports it.
+func (g *Checks) unsubmitted(c *broker.Call, id string) broker.Decision {
+	type review struct {
+		State           string `json:"state"`
+		ViewerDidAuthor bool   `json:"viewerDidAuthor"`
+	}
+	var resp struct {
+		Data struct {
+			Node *struct {
+				review
+				Review *review `json:"pullRequestReview"`
+			} `json:"node"`
+		} `json:"data"`
+	}
+	if id == "" || !g.graphql(c, unsubmittedQuery, map[string]any{"id": id}, &resp) || resp.Data.Node == nil {
+		return broker.Deny("couldn't look up the review")
+	}
+	r := resp.Data.Node.review
+	if resp.Data.Node.Review != nil {
+		r = *resp.Data.Node.Review
+	}
+	if r.State != "PENDING" || !r.ViewerDidAuthor {
+		return broker.Deny("only your own review can be changed, and only until it is submitted")
+	}
+	return broker.Allow()
+}
+
 // graphql runs a lookup query with the user's token and decodes a 200 into v.
 func (g *Checks) graphql(c *broker.Call, query string, vars map[string]any, v any) bool {
 	b, _ := json.Marshal(map[string]any{"query": query, "variables": vars})
