@@ -2,6 +2,7 @@ package github
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
@@ -27,7 +28,7 @@ var mutations = map[string]mutationCheck{
 	"addComment":                      onPR("subjectId"), // only on a pull request: an issue's lookup fails
 	"addPullRequestReview":            (*Checks).reviewMutation,
 	"submitPullRequestReview":         (*Checks).reviewMutation,
-	"addPullRequestReviewThread":      onPR("pullRequestId"),
+	"addPullRequestReviewThread":      (*Checks).reviewThread,
 	"addPullRequestReviewThreadReply": onPR("pullRequestReviewThreadId"),
 	"resolveReviewThread":             onPR("threadId"),
 	"unresolveReviewThread":           onPR("threadId"),
@@ -60,8 +61,28 @@ func (g *Checks) updatePRMutation(c *broker.Call, in map[string]any) broker.Deci
 	return onPR("pullRequestId")(g, c, in)
 }
 
+// oneTarget refuses an input that names both a pull request and a review:
+// only one of them would be looked up, and GitHub may go by the other.
+func oneTarget(in map[string]any) broker.Decision {
+	if in["pullRequestId"] != nil && in["pullRequestReviewId"] != nil {
+		return broker.Deny("give pullRequestId or pullRequestReviewId, not both")
+	}
+	return broker.Allow()
+}
+
+// reviewThread: a comment on a line, on a pull request from an agent branch.
+func (g *Checks) reviewThread(c *broker.Call, in map[string]any) broker.Decision {
+	if d := oneTarget(in); !d.Allow {
+		return d
+	}
+	return onPR("pullRequestId")(g, c, in)
+}
+
 // reviewMutation: a review comment, never an approval.
 func (g *Checks) reviewMutation(c *broker.Call, in map[string]any) broker.Decision {
+	if d := oneTarget(in); !d.Allow {
+		return d
+	}
 	if ev := str(in, "event"); ev != nil && strings.EqualFold(*ev, "APPROVE") {
 		return broker.Deny(broker.NeverApprove)
 	}
@@ -76,6 +97,26 @@ func val(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// withDefaults is vars plus the defaults op declares for those missing, as
+// GitHub runs it: mutation($e: PullRequestReviewEvent = APPROVE) approves.
+func withDefaults(op *ast.OperationDefinition, vars map[string]any) (map[string]any, error) {
+	out := maps.Clone(vars)
+	if out == nil {
+		out = map[string]any{}
+	}
+	for _, d := range op.VariableDefinitions {
+		if _, given := vars[d.Variable]; given || d.DefaultValue == nil {
+			continue
+		}
+		v, err := d.DefaultValue.Value(nil)
+		if err != nil {
+			return nil, err
+		}
+		out[d.Variable] = v
+	}
+	return out, nil
 }
 
 // GraphQL parses the document rather than trusting operation names.
@@ -99,10 +140,15 @@ func (g *Checks) GraphQL(c *broker.Call) broker.Decision {
 		return broker.Deny("unparseable GraphQL")
 	}
 	var muts []*ast.Field
+	var mutVars map[string]any
 	for _, op := range q.Operations {
+		vars, err := withDefaults(op, gq.Variables)
+		if err != nil {
+			return broker.Deny("GraphQL: bad default of a variable")
+		}
 		switch op.Operation {
 		case ast.Query:
-			if d := g.Owners.queryAbout(op, gq.Variables); !d.Allow {
+			if d := g.Owners.queryAbout(op, vars); !d.Allow {
 				return d
 			}
 			continue
@@ -115,7 +161,7 @@ func (g *Checks) GraphQL(c *broker.Call) broker.Decision {
 			if !ok {
 				return broker.Deny("GraphQL mutations with fragments aren't on the broker's list")
 			}
-			muts = append(muts, f)
+			muts, mutVars = append(muts, f), vars
 		}
 	}
 	if len(muts) == 0 {
@@ -137,7 +183,7 @@ func (g *Checks) GraphQL(c *broker.Call) broker.Decision {
 	}
 	var in map[string]any
 	if a := f.Arguments.ForName("input"); a != nil {
-		v, err := a.Value.Value(gq.Variables)
+		v, err := a.Value.Value(mutVars)
 		if err != nil {
 			return broker.Deny("GraphQL mutation %s: bad input", f.Name)
 		}
